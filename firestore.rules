@@ -1,0 +1,566 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isDateString(val) {
+      return val is string
+        && val.size() == 10
+        && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isNonNegNumber(val, maxVal) {
+      return (val is int || val is float) && val >= 0 && val <= maxVal;
+    }
+
+    function isSignedNumber(val, maxAbs) {
+      return (val is int || val is float) && val >= -maxAbs && val <= maxAbs;
+    }
+
+    function isValidPlatform(val) {
+      return val is string && val.size() <= 24 && val in [
+        'Offline',
+        'WhatsApp',
+        'Instagram',
+        'Tokopedia',
+        'Shopee',
+        'Lainnya'
+      ];
+    }
+
+    function isValidOrderStatus(val) {
+      return val is string && val.size() <= 20 && val in [
+        'Lunas Cash',
+        'Lunas Transfer',
+        'Belum Lunas',
+        'DP 75%',
+        'Lunas',
+        'DP',
+        'Pending',
+        'Proses',
+        'Selesai'
+      ];
+    }
+
+    function isValidPickupStatus(val) {
+      return val is string && val.size() <= 20 && val in [
+        'Masih Ditoko',
+        'Sudah Diambil',
+        'Sudah Dikirim'
+      ];
+    }
+
+    function isValidProductionStatus(val) {
+      return val is string && val.size() <= 16 && val in [
+        'Antre',
+        'Desain',
+        'Cetak',
+        'Finishing',
+        'Siap Ambil',
+        'Selesai'
+      ];
+    }
+
+    function isValidPaymentMethod(val) {
+      return val is string && val.size() <= 16 && val in [
+        'cash_dig',
+        'debit_dig',
+        'cash_fc',
+        'debit_fc',
+        'none'
+      ];
+    }
+
+    // Validation Blueprints
+    function isValidOrder(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'noNota', 'tanggal', 'namaCustomer', 'noTelepon',
+          'platform', 'namaProduk', 'bahan', 'panjang', 'lebar',
+          'jumlah', 'totalM2', 'harga', 'total', 'finishing',
+          'desain', 'subTotal', 'keterangan', 'status', 'paymentMethod',
+          'cashEntryId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'noNota', 'tanggal', 'namaCustomer', 'noTelepon',
+          'platform', 'namaProduk', 'bahan', 'panjang', 'lebar',
+          'jumlah', 'totalM2', 'harga', 'total', 'finishing',
+          'desain', 'subTotal', 'keterangan', 'status', 'statusBarang',
+          'statusProduksi', 'deadline', 'paymentMethod',
+          'cashEntryId', 'items', 'jumlahBayar', 'sisaTagihan',
+          'pelunasanCashEntryId', 'pelunasanTanggal', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.noNota is string && data.noNota.size() >= 1 && data.noNota.size() <= 40
+        && isDateString(data.tanggal)
+        && data.namaCustomer is string && data.namaCustomer.size() >= 1 && data.namaCustomer.size() <= 120
+        && data.noTelepon is string && data.noTelepon.size() <= 40
+        && isValidPlatform(data.platform)
+        && data.namaProduk is string && data.namaProduk.size() >= 1 && data.namaProduk.size() <= 160
+        && data.bahan is string && data.bahan.size() <= 100
+        && isNonNegNumber(data.panjang, 10000)
+        && isNonNegNumber(data.lebar, 10000)
+        && isNonNegNumber(data.jumlah, 1000000)
+        && isNonNegNumber(data.totalM2, 100000000)
+        && isNonNegNumber(data.harga, 10000000000)
+        && isNonNegNumber(data.total, 1000000000000)
+        && isNonNegNumber(data.finishing, 10000000000)
+        && isNonNegNumber(data.desain, 10000000000)
+        && isNonNegNumber(data.subTotal, 1000000000000)
+        && data.keterangan is string && data.keterangan.size() <= 400
+        && isValidOrderStatus(data.status)
+        && (!('statusBarang' in data) || isValidPickupStatus(data.statusBarang))
+        && (!('statusProduksi' in data) || isValidProductionStatus(data.statusProduksi))
+        && (!('deadline' in data) || data.deadline == '' || isDateString(data.deadline))
+        && isValidPaymentMethod(data.paymentMethod)
+        && data.cashEntryId is string && data.cashEntryId.size() <= 128
+        && (!('items' in data) || (data.items is list && data.items.size() >= 1 && data.items.size() <= 30 && data.items[0] is map))
+        && (!('jumlahBayar' in data) || isNonNegNumber(data.jumlahBayar, 1000000000000))
+        && (!('sisaTagihan' in data) || isNonNegNumber(data.sisaTagihan, 1000000000000))
+        && (!('pelunasanCashEntryId' in data) || (data.pelunasanCashEntryId is string && data.pelunasanCashEntryId.size() <= 128))
+        && (!('pelunasanTanggal' in data) || data.pelunasanTanggal == '' || isDateString(data.pelunasanTanggal))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCashEntry(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'tanggal', 'cashDigital', 'debitDigital',
+          'cashFc', 'debitFc', 'out', 'keterangan',
+          'orderRefId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'tanggal', 'cashDigital', 'debitDigital',
+          'cashFc', 'debitFc', 'out', 'keterangan',
+          'orderRefId', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && isDateString(data.tanggal)
+        && isNonNegNumber(data.cashDigital, 1000000000000)
+        && isNonNegNumber(data.debitDigital, 1000000000000)
+        && isNonNegNumber(data.cashFc, 1000000000000)
+        && isNonNegNumber(data.debitFc, 1000000000000)
+        && isNonNegNumber(data.out, 1000000000000)
+        && data.keterangan is string && data.keterangan.size() <= 400
+        && data.orderRefId is string && data.orderRefId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHppItem(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'tanggal', 'namaBarang', 'jumlah',
+          'harga', 'total', 'keterangan', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'tanggal', 'namaBarang', 'jumlah',
+          'harga', 'total', 'keterangan', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && isDateString(data.tanggal)
+        && data.namaBarang is string && data.namaBarang.size() >= 1 && data.namaBarang.size() <= 160
+        && isNonNegNumber(data.jumlah, 1000000)
+        && isNonNegNumber(data.harga, 10000000000)
+        && isNonNegNumber(data.total, 1000000000000)
+        && data.keterangan is string && data.keterangan.size() <= 400
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMachine(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'unitMesin', 'harga', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'unitMesin', 'harga', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.unitMesin is string && data.unitMesin.size() >= 1 && data.unitMesin.size() <= 160
+        && isNonNegNumber(data.harga, 1000000000000)
+        && isNonNegNumber(data.sortOrder, 10000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFixedExpense(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'nama', 'jumlah', 'keterangan', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'nama', 'jumlah', 'keterangan', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.nama is string && data.nama.size() >= 1 && data.nama.size() <= 160
+        && isNonNegNumber(data.jumlah, 1000000000000)
+        && data.keterangan is string && data.keterangan.size() <= 240
+        && isNonNegNumber(data.sortOrder, 10000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'namaProduk', 'bahan', 'kategori', 'satuan',
+          'hargaDefault', 'finishingDefault', 'desainDefault',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'namaProduk', 'bahan', 'kategori', 'satuan',
+          'hargaDefault', 'finishingDefault', 'desainDefault',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.namaProduk is string && data.namaProduk.size() >= 1 && data.namaProduk.size() <= 160
+        && data.bahan is string && data.bahan.size() <= 100
+        && data.kategori is string && data.kategori.size() <= 60
+        && data.satuan is string && data.satuan in ['m2', 'pcs']
+        && isNonNegNumber(data.hargaDefault, 10000000000)
+        && isNonNegNumber(data.finishingDefault, 10000000000)
+        && isNonNegNumber(data.desainDefault, 10000000000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInventoryItem(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'namaBahan', 'satuan', 'stokSaatIni', 'stokMinimum',
+          'hargaSatuan', 'supplier', 'keterangan', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'namaBahan', 'satuan', 'stokSaatIni', 'stokMinimum',
+          'hargaSatuan', 'supplier', 'keterangan', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.namaBahan is string && data.namaBahan.size() >= 1 && data.namaBahan.size() <= 160
+        && data.satuan is string && data.satuan.size() >= 1 && data.satuan.size() <= 24
+        && isNonNegNumber(data.stokSaatIni, 10000000)
+        && isNonNegNumber(data.stokMinimum, 10000000)
+        && isNonNegNumber(data.hargaSatuan, 10000000000)
+        && data.supplier is string && data.supplier.size() <= 120
+        && data.keterangan is string && data.keterangan.size() <= 240
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDailyClosing(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'tanggal', 'modalAwal', 'kasMasukTunaiSistem',
+          'kasKeluarSistem', 'saldoEkspektasi', 'uangFisik', 'selisih',
+          'namaKasir', 'catatan', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'tanggal', 'modalAwal', 'kasMasukTunaiSistem',
+          'kasKeluarSistem', 'saldoEkspektasi', 'uangFisik', 'selisih',
+          'namaKasir', 'catatan', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && isDateString(data.tanggal)
+        && isNonNegNumber(data.modalAwal, 1000000000000)
+        && isNonNegNumber(data.kasMasukTunaiSistem, 1000000000000)
+        && isNonNegNumber(data.kasKeluarSistem, 1000000000000)
+        && isSignedNumber(data.saldoEkspektasi, 1000000000000)
+        && isNonNegNumber(data.uangFisik, 1000000000000)
+        && isSignedNumber(data.selisih, 1000000000000)
+        && data.namaKasir is string && data.namaKasir.size() >= 1 && data.namaKasir.size() <= 120
+        && data.catatan is string && data.catatan.size() <= 400
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSettings(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'tglAwal', 'tglAkhir', 'machinesCustomized',
+          'expensesCustomized', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'tglAwal', 'tglAkhir', 'machinesCustomized',
+          'expensesCustomized', 'storeName', 'storeAddress', 'storePhone',
+          'bankName', 'bankAccountNumber', 'bankAccountHolder',
+          'notaDisclaimer', 'monthlyRevenueTarget', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && isDateString(data.tglAwal)
+        && isDateString(data.tglAkhir)
+        && data.machinesCustomized is bool
+        && data.expensesCustomized is bool
+        && (!('storeName' in data) || (data.storeName is string && data.storeName.size() <= 120))
+        && (!('storeAddress' in data) || (data.storeAddress is string && data.storeAddress.size() <= 240))
+        && (!('storePhone' in data) || (data.storePhone is string && data.storePhone.size() <= 80))
+        && (!('bankName' in data) || (data.bankName is string && data.bankName.size() <= 40))
+        && (!('bankAccountNumber' in data) || (data.bankAccountNumber is string && data.bankAccountNumber.size() <= 60))
+        && (!('bankAccountHolder' in data) || (data.bankAccountHolder is string && data.bankAccountHolder.size() <= 120))
+        && (!('notaDisclaimer' in data) || (data.notaDisclaimer is string && data.notaDisclaimer.size() <= 400))
+        && (!('monthlyRevenueTarget' in data) || isNonNegNumber(data.monthlyRevenueTarget, 1000000000000))
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      // Order_Digital
+      match /orders/{orderId} {
+        allow get: if isOwner(userId) && isValidId(orderId);
+        allow list: if isOwner(userId) && existing().ownerId == userId;
+        allow create: if isOwner(userId)
+          && isValidId(orderId)
+          && isValidOrder(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(orderId)
+          && isValidOrder(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'noNota', 'tanggal', 'namaCustomer', 'noTelepon', 'platform',
+              'namaProduk', 'bahan', 'panjang', 'lebar', 'jumlah', 'totalM2',
+              'harga', 'total', 'finishing', 'desain', 'subTotal',
+              'keterangan', 'status', 'statusBarang', 'statusProduksi', 'deadline',
+              'paymentMethod', 'cashEntryId', 'items',
+              'jumlahBayar', 'sisaTagihan', 'pelunasanCashEntryId', 'pelunasanTanggal',
+              'updatedAt'
+            ])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['statusBarang', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['statusProduksi', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'jumlahBayar', 'sisaTagihan', 'pelunasanCashEntryId',
+              'pelunasanTanggal', 'updatedAt'
+            ])
+          );
+        allow delete: if isOwner(userId) && isValidId(orderId) && existing().ownerId == userId;
+      }
+
+      // Kas_Harian
+      match /cashEntries/{cashId} {
+        allow get: if isOwner(userId) && isValidId(cashId);
+        allow list: if isOwner(userId) && existing().ownerId == userId;
+        allow create: if isOwner(userId)
+          && isValidId(cashId)
+          && isValidCashEntry(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(cashId)
+          && isValidCashEntry(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'tanggal', 'cashDigital', 'debitDigital', 'cashFc',
+            'debitFc', 'out', 'keterangan', 'orderRefId', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(cashId) && existing().ownerId == userId;
+      }
+
+      // HPP_Bahan
+      match /hppBahan/{itemId} {
+        allow get: if isOwner(userId) && isValidId(itemId);
+        allow list: if isOwner(userId) && existing().ownerId == userId;
+        allow create: if isOwner(userId)
+          && isValidId(itemId)
+          && isValidHppItem(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(itemId)
+          && isValidHppItem(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'tanggal', 'namaBarang', 'jumlah', 'harga',
+            'total', 'keterangan', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(itemId) && existing().ownerId == userId;
+      }
+
+      // HPP_ATK
+      match /hppAtk/{itemId} {
+        allow get: if isOwner(userId) && isValidId(itemId);
+        allow list: if isOwner(userId) && existing().ownerId == userId;
+        allow create: if isOwner(userId)
+          && isValidId(itemId)
+          && isValidHppItem(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(itemId)
+          && isValidHppItem(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'tanggal', 'namaBarang', 'jumlah', 'harga',
+            'total', 'keterangan', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(itemId) && existing().ownerId == userId;
+      }
+
+      // Aset_Mesin
+      match /machines/{machineId} {
+        allow get: if isOwner(userId) && isValidId(machineId);
+        allow list: if isOwner(userId) && existing().ownerId == userId;
+        allow create: if isOwner(userId)
+          && isValidId(machineId)
+          && isValidMachine(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(machineId)
+          && isValidMachine(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'unitMesin', 'harga', 'sortOrder', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(machineId) && existing().ownerId == userId;
+      }
+
+      // Fixed Expenses for Laba_Rugi
+      match /fixedExpenses/{expenseId} {
+        allow get: if isOwner(userId) && isValidId(expenseId);
+        allow list: if isOwner(userId) && existing().ownerId == userId;
+        allow create: if isOwner(userId)
+          && isValidId(expenseId)
+          && isValidFixedExpense(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(expenseId)
+          && isValidFixedExpense(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'nama', 'jumlah', 'keterangan', 'sortOrder', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(expenseId) && existing().ownerId == userId;
+      }
+
+      // Katalog Produk & Harga
+      match /products/{productId} {
+        allow get: if isOwner(userId) && isValidId(productId);
+        allow list: if isOwner(userId) && existing().ownerId == userId;
+        allow create: if isOwner(userId)
+          && isValidId(productId)
+          && isValidProduct(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(productId)
+          && isValidProduct(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'namaProduk', 'bahan', 'kategori', 'satuan',
+            'hargaDefault', 'finishingDefault', 'desainDefault', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(productId) && existing().ownerId == userId;
+      }
+
+      // Manajemen Stok Bahan
+      match /inventory/{itemId} {
+        allow get: if isOwner(userId) && isValidId(itemId);
+        allow list: if isOwner(userId) && existing().ownerId == userId;
+        allow create: if isOwner(userId)
+          && isValidId(itemId)
+          && isValidInventoryItem(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(itemId)
+          && isValidInventoryItem(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'namaBahan', 'satuan', 'stokSaatIni', 'stokMinimum',
+              'hargaSatuan', 'supplier', 'keterangan', 'updatedAt'
+            ])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['stokSaatIni', 'updatedAt'])
+          );
+        allow delete: if isOwner(userId) && isValidId(itemId) && existing().ownerId == userId;
+      }
+
+      // Tutup Buku & Rekonsiliasi Laci Kasir
+      match /dailyClosings/{closingId} {
+        allow get: if isOwner(userId) && isValidId(closingId);
+        allow list: if isOwner(userId) && existing().ownerId == userId;
+        allow create: if isOwner(userId)
+          && isValidId(closingId)
+          && isValidDailyClosing(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(closingId)
+          && isValidDailyClosing(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'tanggal', 'modalAwal', 'kasMasukTunaiSistem', 'kasKeluarSistem',
+            'saldoEkspektasi', 'uangFisik', 'selisih', 'namaKasir', 'catatan',
+            'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(closingId) && existing().ownerId == userId;
+      }
+
+      // Workspace Settings (date filters, store profile, target omzet, customization flags)
+      match /settings/{settingId} {
+        allow get: if isOwner(userId) && isValidId(settingId);
+        allow list: if false;
+        allow create: if isOwner(userId)
+          && isValidId(settingId)
+          && isValidSettings(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(settingId)
+          && isValidSettings(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'tglAwal', 'tglAkhir', 'machinesCustomized',
+            'expensesCustomized', 'storeName', 'storeAddress', 'storePhone',
+            'bankName', 'bankAccountNumber', 'bankAccountHolder',
+            'notaDisclaimer', 'monthlyRevenueTarget', 'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+    }
+  }
+}

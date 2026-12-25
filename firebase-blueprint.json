@@ -1,0 +1,342 @@
+{
+  "entities": {
+    "OrderRecord": {
+      "title": "OrderRecord",
+      "description": "Transaksi order digital printing (18 kolom Order_Digital).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "noNota": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "tanggal": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "namaCustomer": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "noTelepon": { "type": "string", "maxLength": 40 },
+        "platform": {
+          "type": "string",
+          "enum": ["Offline", "WhatsApp", "Instagram", "Tokopedia", "Shopee", "Lainnya"],
+          "maxLength": 24
+        },
+        "namaProduk": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "bahan": { "type": "string", "maxLength": 100 },
+        "panjang": { "type": "number" },
+        "lebar": { "type": "number" },
+        "jumlah": { "type": "number" },
+        "totalM2": { "type": "number" },
+        "harga": { "type": "number" },
+        "total": { "type": "number" },
+        "finishing": { "type": "number" },
+        "desain": { "type": "number" },
+        "subTotal": { "type": "number" },
+        "keterangan": { "type": "string", "maxLength": 400 },
+        "status": {
+          "type": "string",
+          "enum": ["Lunas Cash", "Lunas Transfer", "Belum Lunas", "DP 75%", "Lunas", "DP", "Pending", "Proses", "Selesai"],
+          "maxLength": 20
+        },
+        "statusBarang": {
+          "type": "string",
+          "enum": ["Masih Ditoko", "Sudah Diambil", "Sudah Dikirim"],
+          "maxLength": 20
+        },
+        "statusProduksi": {
+          "type": "string",
+          "enum": ["Antre", "Desain", "Cetak", "Finishing", "Siap Ambil", "Selesai"],
+          "maxLength": 16
+        },
+        "deadline": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["cash_dig", "debit_dig", "cash_fc", "debit_fc", "none"],
+          "maxLength": 16
+        },
+        "cashEntryId": { "type": "string", "maxLength": 128 },
+        "items": {
+          "type": "array",
+          "description": "Daftar rincian produk pada satu nota order (maksimal 30 item)."
+        },
+        "jumlahBayar": { "type": "number", "description": "Total nominal pembayaran yang sudah diterima (DP atau lunas)." },
+        "sisaTagihan": { "type": "number", "description": "Sisa tagihan piutang yang belum dibayar." },
+        "pelunasanCashEntryId": { "type": "string", "maxLength": 128 },
+        "pelunasanTanggal": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "noNota",
+        "tanggal",
+        "namaCustomer",
+        "noTelepon",
+        "platform",
+        "namaProduk",
+        "bahan",
+        "panjang",
+        "lebar",
+        "jumlah",
+        "totalM2",
+        "harga",
+        "total",
+        "finishing",
+        "desain",
+        "subTotal",
+        "keterangan",
+        "status",
+        "paymentMethod",
+        "cashEntryId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CashEntry": {
+      "title": "CashEntry",
+      "description": "Pencatatan kas harian digital printing, fotocopy, dan pengeluaran operasional (Kas_Harian).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tanggal": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "cashDigital": { "type": "number" },
+        "debitDigital": { "type": "number" },
+        "cashFc": { "type": "number" },
+        "debitFc": { "type": "number" },
+        "out": { "type": "number" },
+        "keterangan": { "type": "string", "maxLength": 400 },
+        "orderRefId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "tanggal",
+        "cashDigital",
+        "debitDigital",
+        "cashFc",
+        "debitFc",
+        "out",
+        "keterangan",
+        "orderRefId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HppItem": {
+      "title": "HppItem",
+      "description": "Pembelian bahan baku tinta/kertas atau ATK (HPP_Bahan & HPP_ATK).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tanggal": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "namaBarang": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "jumlah": { "type": "number" },
+        "harga": { "type": "number" },
+        "total": { "type": "number" },
+        "keterangan": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "tanggal",
+        "namaBarang",
+        "jumlah",
+        "harga",
+        "total",
+        "keterangan",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MachineAsset": {
+      "title": "MachineAsset",
+      "description": "Inventaris aset mesin produksi (Aset_Mesin).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "unitMesin": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "harga": { "type": "number" },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "unitMesin", "harga", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "FixedExpense": {
+      "title": "FixedExpense",
+      "description": "Pos beban operasional tetap bulanan pada Laba_Rugi.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nama": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "jumlah": { "type": "number" },
+        "keterangan": { "type": "string", "maxLength": 240 },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "nama", "jumlah", "keterangan", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "ProductCatalogItem": {
+      "title": "ProductCatalogItem",
+      "description": "Katalog produk dan daftar harga standar untuk pengisian otomatis saat input order.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "namaProduk": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "bahan": { "type": "string", "maxLength": 100 },
+        "kategori": { "type": "string", "maxLength": 60 },
+        "satuan": { "type": "string", "enum": ["m2", "pcs"], "maxLength": 10 },
+        "hargaDefault": { "type": "number" },
+        "finishingDefault": { "type": "number" },
+        "desainDefault": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "namaProduk",
+        "bahan",
+        "kategori",
+        "satuan",
+        "hargaDefault",
+        "finishingDefault",
+        "desainDefault",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "InventoryItem": {
+      "title": "InventoryItem",
+      "description": "Catatan stok bahan baku dan batas stok minimum untuk peringatan restock.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "namaBahan": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "satuan": { "type": "string", "maxLength": 24 },
+        "stokSaatIni": { "type": "number" },
+        "stokMinimum": { "type": "number" },
+        "hargaSatuan": { "type": "number" },
+        "supplier": { "type": "string", "maxLength": 120 },
+        "keterangan": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "namaBahan",
+        "satuan",
+        "stokSaatIni",
+        "stokMinimum",
+        "hargaSatuan",
+        "supplier",
+        "keterangan",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DailyClosing": {
+      "title": "DailyClosing",
+      "description": "Catatan tutup buku dan rekonsiliasi laci kasir harian.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tanggal": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "modalAwal": { "type": "number" },
+        "kasMasukTunaiSistem": { "type": "number" },
+        "kasKeluarSistem": { "type": "number" },
+        "saldoEkspektasi": { "type": "number" },
+        "uangFisik": { "type": "number" },
+        "selisih": { "type": "number" },
+        "namaKasir": { "type": "string", "maxLength": 120 },
+        "catatan": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "tanggal",
+        "modalAwal",
+        "kasMasukTunaiSistem",
+        "kasKeluarSistem",
+        "saldoEkspektasi",
+        "uangFisik",
+        "selisih",
+        "namaKasir",
+        "catatan",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkspaceSettings": {
+      "title": "WorkspaceSettings",
+      "description": "Preferensi filter tanggal laporan, profil toko, target omzet, dan status inisialisasi daftar default.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tglAwal": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "tglAkhir": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "machinesCustomized": { "type": "boolean" },
+        "expensesCustomized": { "type": "boolean" },
+        "storeName": { "type": "string", "maxLength": 120 },
+        "storeAddress": { "type": "string", "maxLength": 240 },
+        "storePhone": { "type": "string", "maxLength": 80 },
+        "bankName": { "type": "string", "maxLength": 40 },
+        "bankAccountNumber": { "type": "string", "maxLength": 60 },
+        "bankAccountHolder": { "type": "string", "maxLength": 120 },
+        "notaDisclaimer": { "type": "string", "maxLength": 400 },
+        "monthlyRevenueTarget": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "tglAwal",
+        "tglAkhir",
+        "machinesCustomized",
+        "expensesCustomized",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/OrderRecord" },
+      "description": "Daftar order digital printing milik pengguna (Order_Digital)."
+    },
+    "/users/{userId}/cashEntries/{cashId}": {
+      "schema": { "$ref": "#/entities/CashEntry" },
+      "description": "Buku kas harian milik pengguna (Kas_Harian)."
+    },
+    "/users/{userId}/hppBahan/{itemId}": {
+      "schema": { "$ref": "#/entities/HppItem" },
+      "description": "Catatan pembelian tinta dan bahan baku (HPP_Bahan)."
+    },
+    "/users/{userId}/hppAtk/{itemId}": {
+      "schema": { "$ref": "#/entities/HppItem" },
+      "description": "Catatan pembelian alat tulis kantor (HPP_ATK)."
+    },
+    "/users/{userId}/machines/{machineId}": {
+      "schema": { "$ref": "#/entities/MachineAsset" },
+      "description": "Daftar unit aset mesin milik pengguna (Aset_Mesin)."
+    },
+    "/users/{userId}/fixedExpenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/FixedExpense" },
+      "description": "Daftar beban tetap bulanan untuk Laba_Rugi."
+    },
+    "/users/{userId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/ProductCatalogItem" },
+      "description": "Katalog produk dan daftar harga default."
+    },
+    "/users/{userId}/inventory/{itemId}": {
+      "schema": { "$ref": "#/entities/InventoryItem" },
+      "description": "Stok bahan baku dan peringatan batas minimum."
+    },
+    "/users/{userId}/dailyClosings/{closingId}": {
+      "schema": { "$ref": "#/entities/DailyClosing" },
+      "description": "Riwayat tutup buku dan rekonsiliasi laci kasir harian."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/WorkspaceSettings" },
+      "description": "Pengaturan rentang tanggal dashboard, profil toko, target omzet, dan flag kustomisasi."
+    }
+  }
+}

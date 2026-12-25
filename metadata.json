@@ -1,0 +1,6 @@
+{
+  "name": "Danish Printcopy",
+  "description": "Aplikasi pembukuan digital printing dan fotocopy 7 modul terintegrasi: Dashboard, Order Digital, Kas Harian, HPP Bahan, HPP ATK, Aset Mesin, dan Laba Rugi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
