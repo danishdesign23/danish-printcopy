@@ -18,7 +18,6 @@ import type { WorkspaceBackupData } from '../../lib/repository';
 import type { LocalSessionUser, WorkspaceSettings } from '../../lib/types';
 
 interface SettingsViewProps {
-  user: LocalSessionUser;
   settings: WorkspaceSettings | null;
   backupSnapshot: WorkspaceBackupData;
   onSaveSettings: (
@@ -38,20 +37,15 @@ interface SettingsViewProps {
   ) => Promise<void>;
   onRestoreBackup: (data: WorkspaceBackupData) => Promise<void>;
   onResetDefaults: () => Promise<void>;
-  onUpdateAdminProfile: (params: { displayName: string; email: string }) => void;
-  onChangeAdminPassword: (params: { currentPassword: string; newPassword: string }) => Promise<void>;
   onNotify: (msg: string, kind?: 'ok' | 'err') => void;
 }
 
 export function SettingsView({
-  user,
   settings,
   backupSnapshot,
   onSaveSettings,
   onRestoreBackup,
   onResetDefaults,
-  onUpdateAdminProfile,
-  onChangeAdminPassword,
   onNotify,
 }: SettingsViewProps) {
   const [storeName, setStoreName] = useState(settings?.storeName || STORE_INFO.name);
@@ -72,13 +66,6 @@ export function SettingsView({
   );
   const [saving, setSaving] = useState(false);
 
-  // Admin account management
-  const [adminName, setAdminName] = useState(user.displayName);
-  const [adminEmail, setAdminEmail] = useState(user.email);
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [changingPassword, setChangingPassword] = useState(false);
-
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [pendingBackup, setPendingBackup] = useState<WorkspaceBackupData | null>(null);
   const [restoring, setRestoring] = useState(false);
@@ -96,11 +83,6 @@ export function SettingsView({
     setMonthlyTargetInput(String(settings?.monthlyRevenueTarget ?? 0));
   }, [settings]);
 
-  useEffect(() => {
-    setAdminName(user.displayName);
-    setAdminEmail(user.email);
-  }, [user]);
-
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setSaving(true);
@@ -117,29 +99,6 @@ export function SettingsView({
       });
     } finally {
       setSaving(false);
-    }
-  };
-
-  const handleSaveAdminProfile = (e: FormEvent) => {
-    e.preventDefault();
-    try {
-      onUpdateAdminProfile({ displayName: adminName, email: adminEmail });
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Gagal memperbarui profil admin.', 'err');
-    }
-  };
-
-  const handleChangePassword = async (e: FormEvent) => {
-    e.preventDefault();
-    setChangingPassword(true);
-    try {
-      await onChangeAdminPassword({ currentPassword, newPassword });
-      setCurrentPassword('');
-      setNewPassword('');
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Gagal mengganti password.', 'err');
-    } finally {
-      setChangingPassword(false);
     }
   };
 
@@ -510,102 +469,6 @@ export function SettingsView({
             </div>
           </div>
         )}
-      </div>
-
-      {/* Local Admin Account Card */}
-      <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-5">
-        <div className="flex items-start gap-2.5 border-b border-slate-200 pb-3">
-          <ShieldCheck className="w-5 h-5 text-blue-900 mt-0.5 shrink-0" />
-          <div>
-            <h2 className="text-sm font-semibold text-slate-900">Akun Admin Lokal</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Kelola profil dan password login admin yang tersimpan ter-hash di{' '}
-              <span className="font-mono">{STORAGE_KEYS.adminAccount}</span>.
-            </p>
-          </div>
-        </div>
-
-        <form onSubmit={handleSaveAdminProfile} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">Nama Admin</label>
-            <input
-              type="text"
-              required
-              maxLength={80}
-              value={adminName}
-              onChange={(e) => setAdminName(e.target.value)}
-              className="w-full px-3 py-1.5 text-sm border border-slate-200 rounded-md"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              Email / Username
-            </label>
-            <input
-              type="text"
-              required
-              maxLength={120}
-              value={adminEmail}
-              onChange={(e) => setAdminEmail(e.target.value)}
-              className="w-full px-3 py-1.5 text-sm border border-slate-200 rounded-md"
-            />
-          </div>
-          <div className="sm:col-span-2 flex justify-end">
-            <button
-              type="submit"
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-blue-900 rounded-md hover:bg-blue-800 transition-colors"
-            >
-              <Save className="w-3.5 h-3.5" />
-              <span>Simpan Profil Admin</span>
-            </button>
-          </div>
-        </form>
-
-        <form
-          onSubmit={(e) => void handleChangePassword(e)}
-          className="pt-4 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-4"
-        >
-          <div className="sm:col-span-2 flex items-center gap-2">
-            <KeyRound className="w-4 h-4 text-slate-600" />
-            <h3 className="text-xs font-semibold text-slate-900">Ubah Password Admin</h3>
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              Password Saat Ini
-            </label>
-            <input
-              type="password"
-              required
-              autoComplete="current-password"
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              className="w-full px-3 py-1.5 text-sm border border-slate-200 rounded-md"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">Password Baru</label>
-            <input
-              type="password"
-              required
-              minLength={4}
-              autoComplete="new-password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Minimal 4 karakter"
-              className="w-full px-3 py-1.5 text-sm border border-slate-200 rounded-md"
-            />
-          </div>
-          <div className="sm:col-span-2 flex justify-end">
-            <button
-              type="submit"
-              disabled={changingPassword}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 disabled:opacity-60 transition-colors"
-            >
-              <KeyRound className="w-3.5 h-3.5" />
-              <span>{changingPassword ? 'Mengubah...' : 'Ubah Password'}</span>
-            </button>
-          </div>
-        </form>
       </div>
     </div>
   );

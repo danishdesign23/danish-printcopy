@@ -26,7 +26,6 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { AuthGate } from './components/AuthGate';
 import { BrandSocialLinks } from './components/BrandSocialLinks';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { CashModal } from './components/modals/CashModal';
@@ -61,16 +60,6 @@ import {
   DEFAULT_DATE_END,
   DEFAULT_DATE_START,
 } from './lib/defaults';
-import {
-  changeAdminPassword,
-  clearSession,
-  getCurrentSession,
-  hasAdminAccount,
-  loginAdminAccount,
-  registerAdminAccount,
-  resetAdminAndLogout,
-  updateAdminProfile,
-} from './lib/localAuth';
 import { subscribeLocalStore } from './lib/localStore';
 import { buildCustomerSummaries, calcFinancialSummary, formatRupiah } from './lib/formulas';
 import {
@@ -169,10 +158,12 @@ const TAB_TITLES: Record<TabId, string> = {
 };
 
 function WorkspaceApp() {
-  const [user, setUser] = useState<LocalSessionUser | null>(() => getCurrentSession());
-  const [accountExists, setAccountExists] = useState<boolean>(() => hasAdminAccount());
-  const [signingIn, setSigningIn] = useState(false);
-  const [authError, setAuthError] = useState('');
+  const [user] = useState<LocalSessionUser>({
+    uid: 'default-owner',
+    displayName: 'Admin Danish',
+    email: 'admin@danishprintcopy.com',
+    provider: 'local_admin',
+  });
   const sidebarImportRef = useRef<HTMLInputElement | null>(null);
 
   const [activeTab, setActiveTab] = useState<TabId>('dashboard');
@@ -393,72 +384,6 @@ function WorkspaceApp() {
       }),
     [orders, cashEntries, hppBahan, hppAtk, effectiveMachines, effectiveExpenses, tglAwal, tglAkhir]
   );
-
-  // Local Admin Auth handlers
-  const handleAdminLogin = async (params: { email: string; password: string }) => {
-    setSigningIn(true);
-    setAuthError('');
-    try {
-      const session = await loginAdminAccount(params);
-      setUser(session);
-      setAccountExists(true);
-      showToast(`Selamat datang, ${session.displayName}.`);
-    } catch (err) {
-      setAuthError(
-        err instanceof Error ? err.message : 'Gagal masuk. Periksa email dan password Anda.'
-      );
-    } finally {
-      setSigningIn(false);
-    }
-  };
-
-  const handleAdminRegister = async (params: {
-    displayName: string;
-    email: string;
-    password: string;
-  }) => {
-    setSigningIn(true);
-    setAuthError('');
-    try {
-      const session = await registerAdminAccount(params);
-      setUser(session);
-      setAccountExists(true);
-      showToast('Akun admin lokal berhasil dibuat.');
-    } catch (err) {
-      setAuthError(
-        err instanceof Error ? err.message : 'Gagal membuat akun admin lokal.'
-      );
-    } finally {
-      setSigningIn(false);
-    }
-  };
-
-  const handleResetAdminAccount = () => {
-    resetAdminAndLogout();
-    setUser(null);
-    setAccountExists(false);
-    setAuthError('');
-  };
-
-  const handleUpdateAdminProfile = (params: { displayName: string; email: string }) => {
-    const updated = updateAdminProfile(params);
-    setUser(updated);
-    showToast('Profil admin lokal diperbarui.');
-  };
-
-  const handleChangeAdminPassword = async (params: {
-    currentPassword: string;
-    newPassword: string;
-  }) => {
-    await changeAdminPassword(params);
-    showToast('Password admin lokal berhasil diubah.');
-  };
-
-  const handleSignOut = () => {
-    clearSession();
-    setUser(null);
-    setAuthError('');
-  };
 
   const handleChangeDateRange = async (awal: string, akhir: string) => {
     setTglAwal(awal);
@@ -907,19 +832,6 @@ function WorkspaceApp() {
     setCashModalOpen(true);
   };
 
-  if (!user) {
-    return (
-      <AuthGate
-        hasAccount={accountExists}
-        onLogin={handleAdminLogin}
-        onRegister={handleAdminRegister}
-        onResetAdminAccount={handleResetAdminAccount}
-        signingIn={signingIn}
-        error={authError}
-      />
-    );
-  }
-
   return (
     <div className="min-h-screen bg-slate-50 flex">
       {/* Mobile Sidebar Backdrop */}
@@ -1089,20 +1001,9 @@ function WorkspaceApp() {
             </button>
           </div>
 
-          <div className="min-w-0">
-            <p className="text-xs font-medium text-white truncate">
-              {user.displayName || 'Admin'}
-            </p>
-            <p className="text-[11px] text-slate-400 truncate">{user.email}</p>
+          <div className="text-[10px] text-slate-400 text-center py-0.5 border-t border-slate-800/80">
+            Penyimpanan Lokal (localStorage)
           </div>
-          <button
-            type="button"
-            onClick={handleSignOut}
-            className="w-full flex items-center justify-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-300 border border-slate-700 rounded-md hover:bg-slate-800 hover:text-white transition-colors"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>Keluar</span>
-          </button>
         </div>
       </aside>
 
@@ -1438,14 +1339,11 @@ function WorkspaceApp() {
               )}
               {activeTab === 'settings' && (
                 <SettingsView
-                  user={user}
                   settings={settings}
                   backupSnapshot={backupSnapshot}
                   onSaveSettings={handleSaveStoreSettings}
                   onRestoreBackup={handleRestoreBackup}
                   onResetDefaults={handleResetDefaults}
-                  onUpdateAdminProfile={handleUpdateAdminProfile}
-                  onChangeAdminPassword={handleChangeAdminPassword}
                   onNotify={showToast}
                 />
               )}
