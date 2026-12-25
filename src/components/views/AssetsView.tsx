@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CloudUpload, FileDown, Pencil, Plus, Trash2 } from 'lucide-react';
+import { FileDown, Pencil, Plus, Save, Trash2 } from 'lucide-react';
 import { calcMachineSummary, exportToCsv, formatRupiah } from '../../lib/formulas';
 import type { MachineAsset } from '../../lib/types';
 
@@ -85,8 +85,8 @@ export function AssetsView({
               disabled={savingDefaults}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-blue-900 bg-blue-50 border border-blue-200 rounded-md hover:bg-blue-100 disabled:opacity-60 whitespace-nowrap transition-colors"
             >
-              <CloudUpload className="w-3.5 h-3.5" />
-              <span>{savingDefaults ? 'Menyimpan...' : 'Simpan 25 Mesin Default ke Cloud'}</span>
+              <Save className="w-3.5 h-3.5" />
+              <span>{savingDefaults ? 'Menyimpan...' : 'Muat 25 Mesin Default'}</span>
             </button>
           )}
         </div>

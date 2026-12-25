@@ -58,3 +58,11 @@ export function removeStorage(key: string): void {
     // Ignore storage removal errors in restricted contexts
   }
 }
+
+export function hasStorageKey(key: string): boolean {
+  try {
+    return localStorage.getItem(key) !== null;
+  } catch {
+    return false;
+  }
+}

@@ -8,6 +8,7 @@ import {
 } from './defaults';
 import { calcHppTotal, calcOrderAggregate, getOrderPaymentState } from './formulas';
 import {
+  hasStorageKey,
   notifyLocalStore,
   readStorage,
   removeStorage,
@@ -98,7 +99,106 @@ export interface LocalWorkspaceSnapshot {
   settings: WorkspaceSettings | null;
 }
 
+function getCurrentMonthRange(): { start: string; end: string } {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const lastDay = String(new Date(y, now.getMonth() + 1, 0).getDate()).padStart(2, '0');
+  return { start: `${y}-${m}-01`, end: `${y}-${m}-${lastDay}` };
+}
+
+export function ensureInitialLocalStorageSeed(userId = 'default-owner'): void {
+  const ts = nowIso();
+
+  if (!hasStorageKey(STORAGE_KEYS.orders)) {
+    writeStorage<OrderRecord[]>(STORAGE_KEYS.orders, []);
+  }
+  if (!hasStorageKey(STORAGE_KEYS.cashflow)) {
+    writeStorage<CashEntry[]>(STORAGE_KEYS.cashflow, []);
+  }
+  if (!hasStorageKey(STORAGE_KEYS.hppBahan)) {
+    writeStorage<HppItem[]>(STORAGE_KEYS.hppBahan, []);
+  }
+  if (!hasStorageKey(STORAGE_KEYS.hppAtk)) {
+    writeStorage<HppItem[]>(STORAGE_KEYS.hppAtk, []);
+  }
+  if (!hasStorageKey(STORAGE_KEYS.dailyClosings)) {
+    writeStorage<DailyClosing[]>(STORAGE_KEYS.dailyClosings, []);
+  }
+  if (!hasStorageKey(STORAGE_KEYS.assets)) {
+    const seededMachines: MachineAsset[] = DEFAULT_MACHINES.map((m, idx) => ({
+      id: `m-${String(idx + 1).padStart(2, '0')}`,
+      ownerId: userId,
+      unitMesin: clampStr(m.unitMesin, LIMITS.maxMachineName),
+      harga: safeNonNeg(m.harga, 1000000000000),
+      sortOrder: idx + 1,
+      createdAt: ts,
+      updatedAt: ts,
+    }));
+    writeStorage(STORAGE_KEYS.assets, seededMachines);
+  }
+  if (!hasStorageKey(STORAGE_KEYS.fixedCosts)) {
+    const seededExpenses: FixedExpense[] = DEFAULT_FIXED_EXPENSES.map((e, idx) => ({
+      id: `exp-${String(idx + 1).padStart(2, '0')}`,
+      ownerId: userId,
+      nama: clampStr(e.nama, LIMITS.maxExpenseName),
+      jumlah: safeNonNeg(e.jumlah, 1000000000000),
+      keterangan: clampStr(e.keterangan, LIMITS.maxExpenseNotes),
+      sortOrder: idx + 1,
+      createdAt: ts,
+      updatedAt: ts,
+    }));
+    writeStorage(STORAGE_KEYS.fixedCosts, seededExpenses);
+  }
+  if (!hasStorageKey(STORAGE_KEYS.products)) {
+    const seededProducts: ProductCatalogItem[] = DEFAULT_PRODUCTS.map((p, idx) => ({
+      id: `prd-${String(idx + 1).padStart(2, '0')}`,
+      ownerId: userId,
+      namaProduk: clampStr(p.namaProduk, LIMITS.maxProduct),
+      bahan: clampStr(p.bahan, LIMITS.maxBahan),
+      kategori: clampStr(p.kategori, LIMITS.maxCategory),
+      satuan: p.satuan === 'm2' ? 'm2' : 'pcs',
+      hargaDefault: safeNonNeg(p.hargaDefault, 10000000000),
+      finishingDefault: safeNonNeg(p.finishingDefault, 10000000000),
+      desainDefault: safeNonNeg(p.desainDefault, 10000000000),
+      createdAt: ts,
+      updatedAt: ts,
+    }));
+    writeStorage(STORAGE_KEYS.products, seededProducts);
+  }
+  if (!hasStorageKey(STORAGE_KEYS.inventory)) {
+    const seededInventory: InventoryItem[] = DEFAULT_INVENTORY.map((item, idx) => ({
+      id: `inv-${String(idx + 1).padStart(2, '0')}`,
+      ownerId: userId,
+      namaBahan: clampStr(item.namaBahan, LIMITS.maxProduct),
+      satuan: clampStr(item.satuan, LIMITS.maxUnit) || 'Pcs',
+      stokSaatIni: safeNonNeg(item.stokSaatIni, 10000000),
+      stokMinimum: safeNonNeg(item.stokMinimum, 10000000),
+      hargaSatuan: safeNonNeg(item.hargaSatuan, 10000000000),
+      supplier: clampStr(item.supplier, LIMITS.maxSupplier),
+      keterangan: clampStr(item.keterangan, LIMITS.maxExpenseNotes),
+      createdAt: ts,
+      updatedAt: ts,
+    }));
+    writeStorage(STORAGE_KEYS.inventory, seededInventory);
+  }
+  if (!hasStorageKey(STORAGE_KEYS.settings)) {
+    const { start, end } = getCurrentMonthRange();
+    const seededSettings: WorkspaceSettings = {
+      ownerId: userId,
+      tglAwal: start,
+      tglAkhir: end,
+      machinesCustomized: true,
+      expensesCustomized: true,
+      updatedAt: ts,
+    };
+    writeStorage(STORAGE_KEYS.settings, seededSettings);
+  }
+}
+
 export function loadWorkspaceSnapshot(): LocalWorkspaceSnapshot {
+  ensureInitialLocalStorageSeed();
+
   const orders = readStorage<OrderRecord[]>(STORAGE_KEYS.orders, []);
   const cashEntries = readStorage<CashEntry[]>(STORAGE_KEYS.cashflow, []);
   const hppBahan = readStorage<HppItem[]>(STORAGE_KEYS.hppBahan, []);
@@ -1595,5 +1695,6 @@ export async function resetWorkspaceToDefaults(): Promise<void> {
   removeStorage(STORAGE_KEYS.inventory);
   removeStorage(STORAGE_KEYS.dailyClosings);
   removeStorage(STORAGE_KEYS.settings);
+  ensureInitialLocalStorageSeed();
   notifyLocalStore();
 }

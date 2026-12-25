@@ -16,22 +16,7 @@ export class ErrorBoundary extends Component<Props, State> {
   };
 
   public static getDerivedStateFromError(error: Error): State {
-    let message = error.message || 'Terjadi kendala saat memuat data aplikasi.';
-    try {
-      const parsed = JSON.parse(message);
-      if (parsed && typeof parsed.error === 'string') {
-        if (parsed.error.includes('Quota exceeded')) {
-          message =
-            'Kuota harian database sementara terlampaui. Silakan coba kembali besok setelah kuota direset.';
-        } else if (parsed.error.includes('Missing or insufficient permissions')) {
-          message = 'Akses database ditolak. Pastikan Anda masuk dengan akun Google terverifikasi.';
-        } else {
-          message = parsed.error;
-        }
-      }
-    } catch {
-      // keep raw message
-    }
+    const message = error.message || 'Terjadi kendala saat memuat data lokal aplikasi.';
     return { hasError: true, message };
   }
 

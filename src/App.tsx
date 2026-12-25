@@ -327,30 +327,30 @@ function WorkspaceApp() {
     };
   }, [uid, hydrateFromLocalStorage]);
 
-  const machinesCustomized = Boolean(settings?.machinesCustomized || cloudMachines.length > 0);
-  const expensesCustomized = Boolean(settings?.expensesCustomized || cloudExpenses.length > 0);
-  const productsCustomized = cloudProducts.length > 0;
-  const inventoryCustomized = cloudInventory.length > 0;
+  const machinesCustomized = Boolean(settingsExist || settings?.machinesCustomized || cloudMachines.length > 0);
+  const expensesCustomized = Boolean(settingsExist || settings?.expensesCustomized || cloudExpenses.length > 0);
+  const productsCustomized = Boolean(settingsExist || cloudProducts.length > 0);
+  const inventoryCustomized = Boolean(settingsExist || cloudInventory.length > 0);
 
   const effectiveMachines = useMemo(() => {
-    if (machinesCustomized) return cloudMachines;
+    if (settingsExist || settings?.machinesCustomized || cloudMachines.length > 0) return cloudMachines;
     return buildDefaultMachines(uid || 'default');
-  }, [machinesCustomized, cloudMachines, uid]);
+  }, [settingsExist, settings?.machinesCustomized, cloudMachines, uid]);
 
   const effectiveExpenses = useMemo(() => {
-    if (expensesCustomized) return cloudExpenses;
+    if (settingsExist || settings?.expensesCustomized || cloudExpenses.length > 0) return cloudExpenses;
     return buildDefaultFixedExpenses(uid || 'default');
-  }, [expensesCustomized, cloudExpenses, uid]);
+  }, [settingsExist, settings?.expensesCustomized, cloudExpenses, uid]);
 
   const effectiveProducts = useMemo(() => {
-    if (productsCustomized) return cloudProducts;
+    if (settingsExist || cloudProducts.length > 0) return cloudProducts;
     return buildDefaultProducts(uid || 'default');
-  }, [productsCustomized, cloudProducts, uid]);
+  }, [settingsExist, cloudProducts, uid]);
 
   const effectiveInventory = useMemo(() => {
-    if (inventoryCustomized) return cloudInventory;
+    if (settingsExist || cloudInventory.length > 0) return cloudInventory;
     return buildDefaultInventory(uid || 'default');
-  }, [inventoryCustomized, cloudInventory, uid]);
+  }, [settingsExist, cloudInventory, uid]);
 
   const customers = useMemo(() => buildCustomerSummaries(orders), [orders]);
 
@@ -855,7 +855,7 @@ function WorkspaceApp() {
         />
 
         <div className="relative z-10 px-4 py-3.5 flex items-start justify-between gap-2">
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 space-y-1">
             <div className="inline-flex items-center">
               <img
                 src={LOGO_URL}
@@ -863,6 +863,9 @@ function WorkspaceApp() {
                 className="w-[250px] h-[50px] object-contain select-none"
               />
             </div>
+            <p className="text-[10.5px] font-medium tracking-wide text-slate-300 leading-tight">
+              Sistem Pembukuan Terintegrasi
+            </p>
           </div>
           <button
             type="button"

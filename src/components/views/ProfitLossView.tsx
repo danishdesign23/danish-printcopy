@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   ChevronDown,
-  CloudUpload,
   FileDown,
   FileText,
   Loader2,
   Pencil,
   Plus,
   Printer,
+  Save,
   Trash2,
 } from 'lucide-react';
 import { exportToCsv, formatRupiah, type FinancialSummary } from '../../lib/formulas';
@@ -139,8 +139,8 @@ export function ProfitLossView({
               disabled={savingDefaults}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-blue-900 bg-blue-50 border border-blue-200 rounded-md hover:bg-blue-100 disabled:opacity-60 whitespace-nowrap transition-colors"
             >
-              <CloudUpload className="w-3.5 h-3.5" />
-              <span>{savingDefaults ? 'Menyimpan...' : 'Simpan Beban Tetap ke Cloud'}</span>
+              <Save className="w-3.5 h-3.5" />
+              <span>{savingDefaults ? 'Menyimpan...' : 'Muat 9 Beban Tetap Default'}</span>
             </button>
           )}
         </div>

@@ -74,18 +74,34 @@ export function DashboardView({
   onSettleOrder,
   onNavigate,
 }: DashboardViewProps) {
-  const applyPreset = (preset: 'jan2027' | 'thisMonth' | 'thisYear' | 'all') => {
-    if (preset === 'jan2027') {
-      onChangeDateRange('2027-01-01', '2027-01-31');
-    } else if (preset === 'thisMonth') {
-      const now = new Date();
-      const y = now.getFullYear();
-      const m = String(now.getMonth() + 1).padStart(2, '0');
-      const lastDay = new Date(y, now.getMonth() + 1, 0).getDate();
-      onChangeDateRange(`${y}-${m}-01`, `${y}-${m}-${String(lastDay).padStart(2, '0')}`);
-    } else if (preset === 'thisYear') {
-      const y = new Date().getFullYear();
-      onChangeDateRange(`${y}-01-01`, `${y}-12-31`);
+  const formatIso = (d: Date) => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+
+  const todayStr = formatIso(new Date());
+  const weekStartDate = new Date();
+  const dayOfWeek = weekStartDate.getDay();
+  const mondayDiff = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+  weekStartDate.setDate(weekStartDate.getDate() + mondayDiff);
+  const weekStartStr = formatIso(weekStartDate);
+  const weekEndDate = new Date(weekStartDate);
+  weekEndDate.setDate(weekStartDate.getDate() + 6);
+  const weekEndStr = formatIso(weekEndDate);
+
+  const monthNow = new Date();
+  const monthStartStr = formatIso(new Date(monthNow.getFullYear(), monthNow.getMonth(), 1));
+  const monthEndStr = formatIso(new Date(monthNow.getFullYear(), monthNow.getMonth() + 1, 0));
+
+  const applyPreset = (preset: 'daily' | 'weekly' | 'monthly' | 'all') => {
+    if (preset === 'daily') {
+      onChangeDateRange(todayStr, todayStr);
+    } else if (preset === 'weekly') {
+      onChangeDateRange(weekStartStr, weekEndStr);
+    } else if (preset === 'monthly') {
+      onChangeDateRange(monthStartStr, monthEndStr);
     } else {
       onChangeDateRange('2020-01-01', '2035-12-31');
     }
@@ -153,24 +169,39 @@ export function DashboardView({
               className="px-2.5 py-1.5 text-sm font-mono tabular-nums bg-amber-50 border border-amber-200 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-900/20 focus:border-blue-900"
             />
           </div>
-          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-md">
+          <div className="flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-md">
             <button
               type="button"
-              onClick={() => applyPreset('jan2027')}
+              onClick={() => applyPreset('daily')}
               className={`px-2.5 py-1 text-xs font-medium rounded whitespace-nowrap transition-colors ${
-                tglAwal === '2027-01-01' && tglAkhir === '2027-01-31'
+                tglAwal === todayStr && tglAkhir === todayStr
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Jan 2027
+              Harian
             </button>
             <button
               type="button"
-              onClick={() => applyPreset('thisMonth')}
-              className="px-2.5 py-1 text-xs font-medium rounded whitespace-nowrap text-slate-600 hover:text-slate-900 hover:bg-white/60 transition-colors"
+              onClick={() => applyPreset('weekly')}
+              className={`px-2.5 py-1 text-xs font-medium rounded whitespace-nowrap transition-colors ${
+                tglAwal === weekStartStr && tglAkhir === weekEndStr
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
             >
-              Bulan Ini
+              Mingguan
+            </button>
+            <button
+              type="button"
+              onClick={() => applyPreset('monthly')}
+              className={`px-2.5 py-1 text-xs font-medium rounded whitespace-nowrap transition-colors ${
+                tglAwal === monthStartStr && tglAkhir === monthEndStr
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Bulanan
             </button>
             <button
               type="button"
