@@ -8,7 +8,6 @@ import {
   Download,
   FileSpreadsheet,
   LayoutDashboard,
-  LogOut,
   MapPin,
   Menu,
   Moon,
@@ -987,7 +986,7 @@ function WorkspaceApp() {
                 setConfirmDelete({
                   title: 'Reset Seluruh Data ke Default?',
                   description:
-                    'Semua Order Digital, Kas Harian, HPP, dan Tutup Buku akan dikosongkan, serta Aset/Beban/Katalog/Stok dikembalikan ke default. Akun login admin tetap aman.',
+                    'Semua Order Digital, Kas Harian, HPP, dan Tutup Buku akan dikosongkan, serta Aset/Beban/Katalog/Stok dikembalikan ke default.',
                   action: async () => {
                     await handleResetDefaults();
                   },

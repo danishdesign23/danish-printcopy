@@ -9,8 +9,6 @@ export const STORAGE_KEYS = {
   inventory: 'dp_inventory',
   dailyClosings: 'dp_daily_closings',
   settings: 'dp_settings',
-  adminAccount: 'dp_admin_account',
-  session: 'dp_admin_session',
 } as const;
 
 export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];

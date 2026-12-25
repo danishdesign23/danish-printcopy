@@ -2,10 +2,8 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'r
 import {
   Download,
   HardDrive,
-  KeyRound,
   RotateCcw,
   Save,
-  ShieldCheck,
   Store,
   Target,
   Trash2,
@@ -15,7 +13,7 @@ import { STORE_INFO } from '../../lib/brand';
 import { formatRupiah } from '../../lib/formulas';
 import { STORAGE_KEYS } from '../../lib/localStore';
 import type { WorkspaceBackupData } from '../../lib/repository';
-import type { LocalSessionUser, WorkspaceSettings } from '../../lib/types';
+import type { WorkspaceSettings } from '../../lib/types';
 
 interface SettingsViewProps {
   settings: WorkspaceSettings | null;
@@ -446,7 +444,7 @@ export function SettingsView({
                 Semua Order Digital, Kas Harian, HPP Bahan/ATK, dan Tutup Buku di{' '}
                 <span className="font-mono">localStorage</span> akan dihapus, serta Aset Mesin,
                 Beban Tetap, Katalog Produk, Stok Bahan, dan Pengaturan Toko dikembalikan ke nilai
-                bawaan. Akun login admin Anda tetap tersimpan.
+                bawaan.
               </p>
             </div>
             <div className="flex items-center gap-2">
