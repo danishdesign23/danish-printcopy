@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Copy, Download, Link2 } from 'lucide-react';
+import { Check, CloudUpload, Copy, Download, Link2, Loader2, PlugZap } from 'lucide-react';
 import { AsetMesinItem, BebanTetapItem, StoreIdentity } from '../types/bookkeeping';
 import { STORE_IDENTITY, extractSpreadsheetId } from '../data/initialData';
 import {
@@ -8,10 +8,27 @@ import {
   generateIndexHtml,
   generateLoginHtml,
 } from '../generators/gasCode';
+import {
+  getGasUrlValidationHint,
+  isValidGasWebAppUrl,
+  testGasConnection,
+} from '../utils/gasSync';
 
 interface GasCodeViewProps {
   spreadsheetUrl: string;
   onChangeSpreadsheetUrl: (url: string, id: string) => void;
+  gasWebAppUrl: string;
+  gasAutoSync: boolean;
+  gasSyncKey: string;
+  gasLastSyncedAt?: string;
+  isSyncing: boolean;
+  activeMonthLabel: string;
+  onChangeGasConfig: (patch: {
+    gasWebAppUrl?: string;
+    gasAutoSync?: boolean;
+    gasSyncKey?: string;
+  }) => void;
+  onSyncActiveMonth: () => Promise<void>;
   asetMesin: AsetMesinItem[];
   bebanTetap: BebanTetapItem[];
   store?: StoreIdentity;
@@ -23,6 +40,14 @@ type FileTab = 'Code.gs' | 'Login.html' | 'Index.html' | 'appsscript.json' | 'pa
 export const GasCodeView: React.FC<GasCodeViewProps> = ({
   spreadsheetUrl,
   onChangeSpreadsheetUrl,
+  gasWebAppUrl,
+  gasAutoSync,
+  gasSyncKey,
+  gasLastSyncedAt,
+  isSyncing,
+  activeMonthLabel,
+  onChangeGasConfig,
+  onSyncActiveMonth,
   asetMesin,
   bebanTetap,
   store = STORE_IDENTITY,
@@ -31,8 +56,31 @@ export const GasCodeView: React.FC<GasCodeViewProps> = ({
   const [activeTab, setActiveTab] = useState<FileTab>('Code.gs');
   const [adminUser, setAdminUser] = useState(defaultAdminUsername);
   const [copiedFile, setCopiedFile] = useState<string | null>(null);
+  const [testingConn, setTestingConn] = useState(false);
+  const [connStatus, setConnStatus] = useState<{ ok: boolean; text: string } | null>(null);
 
   const spreadsheetId = extractSpreadsheetId(spreadsheetUrl) || 'GANTI_DENGAN_ID_SPREADSHEET_ANDA';
+  const urlHint = getGasUrlValidationHint(gasWebAppUrl);
+  const urlValid = isValidGasWebAppUrl(gasWebAppUrl);
+
+  const handleTestConnection = async () => {
+    setTestingConn(true);
+    setConnStatus(null);
+    try {
+      const res = await testGasConnection(gasWebAppUrl, gasSyncKey);
+      setConnStatus({
+        ok: true,
+        text: `Terkoneksi ke spreadsheet "${res.spreadsheetName || 'Google Sheets'}".`,
+      });
+    } catch (err) {
+      setConnStatus({
+        ok: false,
+        text: err instanceof Error ? err.message : 'Gagal terhubung ke Google Apps Script.',
+      });
+    } finally {
+      setTestingConn(false);
+    }
+  };
 
   const files = useMemo(() => {
     const opts = {
@@ -89,6 +137,130 @@ export const GasCodeView: React.FC<GasCodeViewProps> = ({
 
   return (
     <div className="space-y-5">
+      {/* Live Web App Sync Connection Card */}
+      <div className="bg-white border border-[#E2E6EC] rounded-xl p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900">
+              Koneksi Langsung URL Web App Google Apps Script
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Tempel URL deployment Web App (<span className="font-mono">.../exec</span>) dari Google Apps Script agar setiap input transaksi dapat langsung terkirim ke Google Sheets tanpa membuka editor script.
+            </p>
+          </div>
+          {gasLastSyncedAt && (
+            <div className="text-[11px] text-emerald-700 font-medium whitespace-nowrap shrink-0 tabular-nums">
+              Terakhir sinkron:{' '}
+              {new Date(gasLastSyncedAt).toLocaleString('id-ID', {
+                day: '2-digit',
+                month: 'short',
+                hour: '2-digit',
+                minute: '2-digit',
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 text-xs">
+          <div className="md:col-span-8">
+            <label className="block font-semibold text-slate-700 mb-1">
+              URL Web App Deployment (<span className="font-mono">/exec</span>)
+            </label>
+            <input
+              type="url"
+              value={gasWebAppUrl}
+              onChange={(e) => {
+                onChangeGasConfig({ gasWebAppUrl: e.target.value });
+                setConnStatus(null);
+              }}
+              placeholder="https://script.google.com/macros/s/AKfycb.../exec"
+              className={`w-full px-3 py-2 border rounded-md font-mono text-xs ${
+                urlHint ? 'border-amber-400 bg-amber-50/40' : 'border-slate-300'
+              }`}
+            />
+            {urlHint ? (
+              <div className="text-[11px] text-amber-800 mt-1">{urlHint}</div>
+            ) : (
+              <div className="text-[11px] text-slate-500 mt-1">
+                Deploy ulang <span className="font-mono">Code.gs</span> terbaru sebagai <em>Aplikasi web</em> dengan akses <em>Siapa saja</em>, lalu tempel URL berakhiran <span className="font-mono">/exec</span>.
+              </div>
+            )}
+          </div>
+          <div className="md:col-span-4">
+            <label className="block font-semibold text-slate-700 mb-1">
+              Kunci Sinkronisasi (Opsional)
+            </label>
+            <input
+              type="password"
+              autoComplete="off"
+              value={gasSyncKey}
+              onChange={(e) => onChangeGasConfig({ gasSyncKey: e.target.value })}
+              placeholder="Kosongkan jika tidak pakai SYNC_KEY"
+              className="w-full px-3 py-2 border border-slate-300 rounded-md text-xs"
+            />
+            <div className="text-[11px] text-slate-500 mt-1">
+              Harus sama dengan Script Property <span className="font-mono">SYNC_KEY</span> jika diisi.
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-100">
+          <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={gasAutoSync}
+              onChange={(e) => onChangeGasConfig({ gasAutoSync: e.target.checked })}
+              className="w-4 h-4 rounded border-slate-300 text-[#1E56A0] focus:ring-[#1E56A0]"
+            />
+            <span>
+              <strong>Sinkronisasi otomatis</strong> saat simpan Penjualan, Pelunasan, Kas Harian, dan Pembelian
+            </span>
+          </label>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={!urlValid || testingConn}
+              onClick={handleTestConnection}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-300 disabled:opacity-50 rounded-lg whitespace-nowrap"
+            >
+              {testingConn ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <PlugZap className="w-3.5 h-3.5" />
+              )}
+              {testingConn ? 'Menguji...' : 'Tes Koneksi'}
+            </button>
+            <button
+              type="button"
+              disabled={!urlValid || isSyncing}
+              onClick={onSyncActiveMonth}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 rounded-lg whitespace-nowrap"
+            >
+              {isSyncing ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <CloudUpload className="w-3.5 h-3.5" />
+              )}
+              {isSyncing ? 'Mengirim...' : `Kirim / Sinkronkan ${activeMonthLabel}`}
+            </button>
+          </div>
+        </div>
+
+        {connStatus && (
+          <div
+            role={connStatus.ok ? 'status' : 'alert'}
+            className={`text-xs rounded-lg px-3 py-2 border ${
+              connStatus.ok
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-red-50 border-red-200 text-red-700'
+            }`}
+          >
+            {connStatus.text}
+          </div>
+        )}
+      </div>
+
       {/* Google Sheet Link Binding */}
       <div className="bg-white border border-[#E2E6EC] rounded-xl p-5 space-y-3">
         <div className="flex items-start justify-between gap-4">
@@ -186,6 +358,7 @@ export const GasCodeView: React.FC<GasCodeViewProps> = ({
                 <li>Pilih fungsi <code>inisialisasiSpreadsheetAwal</code> di toolbar atas editor, lalu klik <strong>Jalankan</strong> (beri izin akses Google Sheets saat diminta).</li>
                 <li>Pilih fungsi <code>pasangTriggerBulanan</code> lalu klik <strong>Jalankan</strong> agar setiap tanggal 1 pukul 00:05 WIB sheet bulan berikutnya dibuat otomatis dengan format &amp; rumus yang sama.</li>
                 <li>Klik <strong>Terapkan &rarr; Deployment baru &rarr; Aplikasi web</strong>. Pilih <em>Jalankan sebagai: Saya</em> dan <em>Siapa yang memiliki akses: Siapa saja</em>. Buka URL Web App yang muncul — halaman Login Admin Danish Printcopy siap digunakan!</li>
+                <li><strong>Sinkronisasi langsung dari aplikasi ini:</strong> Salin URL Web App berakhiran <code>/exec</code> yang didapat dari langkah 8, tempel ke kolom <strong>URL Web App Deployment</strong> di bagian atas halaman ini, klik <strong>Tes Koneksi</strong>, lalu aktifkan <strong>Sinkronisasi otomatis</strong>.</li>
               </ol>
             </div>
 

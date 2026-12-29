@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Code2, Menu, Plus, Trash2 } from 'lucide-react';
+import { CloudUpload, Code2, Loader2, Menu, Plus, Trash2 } from 'lucide-react';
 import {
   AppDatabase,
   AsetMesinItem,
@@ -22,6 +22,14 @@ import {
   getNextMonthKey,
   getOrderPaidAndPiutang,
 } from './data/initialData';
+import {
+  isValidGasWebAppUrl,
+  pushKasToGas,
+  pushLunasiToGas,
+  pushOrdersToGas,
+  pushPembelianToGas,
+  syncMonthToGas,
+} from './utils/gasSync';
 import { LoginView } from './components/LoginView';
 import { Sidebar } from './components/Sidebar';
 import { DashboardView } from './components/DashboardView';
@@ -81,6 +89,7 @@ export default function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [receiptOrder, setReceiptOrder] = useState<PenjualanItem | null>(null);
   const [pendingDeleteOrder, setPendingDeleteOrder] = useState<PenjualanItem | null>(null);
+  const [isSyncing, setIsSyncing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
@@ -182,6 +191,52 @@ export default function App() {
     showToast('Seluruh data berhasil dipulihkan dari file backup.');
   };
 
+  const gasWebAppUrl = db.gasWebAppUrl || '';
+  const gasAutoSync = db.gasAutoSync !== false;
+  const gasSyncKey = db.gasSyncKey || '';
+  const canAutoSync = isValidGasWebAppUrl(gasWebAppUrl) && gasAutoSync;
+
+  const handleChangeGasConfig = (patch: {
+    gasWebAppUrl?: string;
+    gasAutoSync?: boolean;
+    gasSyncKey?: string;
+  }) => {
+    setDb((prev) => ({ ...prev, ...patch }));
+  };
+
+  const handleSyncActiveMonth = async () => {
+    if (!isValidGasWebAppUrl(gasWebAppUrl)) {
+      setActiveModule('gas_code');
+      showToast('Tempel URL Web App (/exec) terlebih dahulu di halaman Kode Apps Script.');
+      return;
+    }
+    setIsSyncing(true);
+    try {
+      const res = await syncMonthToGas(gasWebAppUrl, activeMonth, db.asetMesin, activeStore, gasSyncKey);
+      const syncedAt = res.time || new Date().toISOString();
+      setDb((prev) => ({ ...prev, gasLastSyncedAt: syncedAt }));
+      showToast(`Sheet ${res.sheetName || activeMonth.label} berhasil disinkronkan ke Google Sheets.`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal sinkronisasi ke Google Sheets.');
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  const runAutoSync = (task: () => Promise<unknown>, okMessage: string) => {
+    if (!canAutoSync) return;
+    task()
+      .then(() => {
+        setDb((prev) => ({ ...prev, gasLastSyncedAt: new Date().toISOString() }));
+        showToast(okMessage);
+      })
+      .catch((err) => {
+        showToast(
+          `Tersimpan lokal, gagal kirim ke Sheets: ${err instanceof Error ? err.message : 'Periksa URL /exec.'}`
+        );
+      });
+  };
+
   // Penjualan handlers (with automatic Kas Harian & Piutang sync)
   const buildAutoKasFromOrder = (
     first: PenjualanItem,
@@ -219,7 +274,12 @@ export default function App() {
   const handleAddOrders = (newItems: PenjualanItem[]) => {
     const first = newItems[0];
     const orderTotal = newItems.reduce((s, it) => s + it.subTotal, 0);
-    let kasAddedAmount = 0;
+    const previewAutoKas = first
+      ? buildAutoKasFromOrder(first, orderTotal, activeMonth.kasHarian)
+      : null;
+    const kasAddedAmount = previewAutoKas
+      ? previewAutoKas.cashDigital + previewAutoKas.debitDigital
+      : 0;
 
     setDb((prev) => {
       const m = prev.months[prev.activeMonthKey];
@@ -245,9 +305,6 @@ export default function App() {
       }
 
       const autoKas = first ? buildAutoKasFromOrder(first, orderTotal, m.kasHarian) : null;
-      if (autoKas) {
-        kasAddedAmount = autoKas.cashDigital + autoKas.debitDigital;
-      }
 
       return {
         ...prev,
@@ -267,6 +324,11 @@ export default function App() {
       kasAddedAmount > 0
         ? `${newItems.length} item disimpan & otomatis masuk Kas Harian.`
         : `${newItems.length} item disimpan sebagai Piutang (Belum Lunas).`
+    );
+
+    runAutoSync(
+      () => pushOrdersToGas(gasWebAppUrl, activeMonth.label, newItems, previewAutoKas, gasSyncKey),
+      `Order ${first?.noNota || ''} otomatis terkirim ke Google Sheets.`
     );
   };
 
@@ -320,6 +382,10 @@ export default function App() {
         ? `Nota ${noNota} dilunasi (${metode}) & otomatis masuk Kas Harian.`
         : `Status nota ${noNota} diperbarui menjadi ${metode}.`
     );
+    runAutoSync(
+      () => pushLunasiToGas(gasWebAppUrl, activeMonth.label, noNota, metode, gasSyncKey),
+      `Pelunasan ${noNota} otomatis terkirim ke Google Sheets.`
+    );
   };
 
   const handleUpdateOrder = (updated: PenjualanItem) => {
@@ -353,6 +419,10 @@ export default function App() {
   const handleAddKas = (rows: KasHarianItem[]) => {
     updateActiveMonth((m) => ({ ...m, kasHarian: [...m.kasHarian, ...rows] }));
     showToast(`${rows.length} baris kas harian dicatat.`);
+    runAutoSync(
+      () => pushKasToGas(gasWebAppUrl, activeMonth.label, rows, gasSyncKey),
+      `${rows.length} baris Kas Harian terkirim ke Google Sheets.`
+    );
   };
 
   const handleDeleteKas = (id: string) => {
@@ -398,6 +468,10 @@ export default function App() {
       newItems.length === 1
         ? `Pembelian ${newItems[0].namaBarang} dicatat & terhubung ke Laba Rugi.`
         : `${newItems.length} item pembelian dicatat & terhubung ke Laba Rugi.`
+    );
+    runAutoSync(
+      () => pushPembelianToGas(gasWebAppUrl, activeMonth.label, mode, newItems, gasSyncKey),
+      `${newItems.length} item pembelian terkirim ke Google Sheets.`
     );
   };
 
@@ -529,6 +603,27 @@ export default function App() {
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
+              disabled={isSyncing}
+              onClick={handleSyncActiveMonth}
+              title={
+                isValidGasWebAppUrl(gasWebAppUrl)
+                  ? `Kirim & sinkronkan data ${activeMonth.label} ke Google Sheets`
+                  : 'Atur URL Web App Google Apps Script untuk sinkronisasi langsung'
+              }
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
+            >
+              {isSyncing ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <CloudUpload className="w-3.5 h-3.5" />
+              )}
+              <span className="hidden md:inline">
+                {isSyncing ? 'Mengirim...' : 'Sinkronkan ke Sheets'}
+              </span>
+              <span className="md:hidden">Sync</span>
+            </button>
+            <button
+              type="button"
               onClick={handleCreateNextMonth}
               className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
             >
@@ -545,7 +640,8 @@ export default function App() {
               }`}
             >
               <Code2 className="w-3.5 h-3.5" />
-              Kode Apps Script
+              <span className="hidden sm:inline">Kode Apps Script</span>
+              <span className="sm:hidden">GAS</span>
             </button>
           </div>
         </header>
@@ -665,6 +761,14 @@ export default function App() {
               onChangeSpreadsheetUrl={(url, id) =>
                 setDb((prev) => ({ ...prev, spreadsheetUrl: url, spreadsheetId: id }))
               }
+              gasWebAppUrl={gasWebAppUrl}
+              gasAutoSync={gasAutoSync}
+              gasSyncKey={gasSyncKey}
+              gasLastSyncedAt={db.gasLastSyncedAt}
+              isSyncing={isSyncing}
+              activeMonthLabel={activeMonth.label}
+              onChangeGasConfig={handleChangeGasConfig}
+              onSyncActiveMonth={handleSyncActiveMonth}
               asetMesin={db.asetMesin}
               bebanTetap={activeMonth.bebanTetap}
               store={activeStore}

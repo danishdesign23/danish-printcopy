@@ -165,6 +165,7 @@ function onOpen() {
     .createMenu('Danish Printcopy')
     .addItem('Inisialisasi Database Awal', 'inisialisasiSpreadsheetAwal')
     .addItem('Buat Sheet Bulan Baru', 'buatSheetBulanBaruPrompt')
+    .addItem('Perbaiki Rumus #ERROR! Semua Sheet', 'perbaikiRumusSemuaSheet')
     .addItem('Pasang Trigger Otomatis Bulanan', 'pasangTriggerBulanan')
     .addItem('Info URL Web App', 'tampilkanInfoWebApp')
     .addToUi();
@@ -284,7 +285,7 @@ function inisialisasiSpreadsheetAwal() {
       return ['MSN-' + String(idx + 1).padStart(2, '0'), m[0], m[2], m[1], m[3], m[4], m[5]];
     });
     shMesin.getRange(2, 1, rows.length, 7).setValues(rows);
-    shMesin.getRange(2, 4, rows.length, 1).setNumberFormat('"Rp"#,##0');
+    safeSetNumberFormat_(shMesin.getRange(2, 4, rows.length, 1), '"Rp"#,##0');
   }
 
   // 2. MASTER_KATALOG
@@ -413,49 +414,8 @@ function buatSheetBulanBaru(namaBulan) {
   sh.getRange('AT3:AV3').setValues([['Komponen', 'Jumlah (Rp)', 'Keterangan']])
     .setFontWeight('bold').setBackground('#0F172A').setFontColor('#FFFFFF');
 
-  // Rumus Penjualan Digital (Baris 4 - 999)
-  const totalRows = 996; // row 4..999
-  const fL = [];
-  const fN = [];
-  const fQ = [];
-  for (let r = 4; r <= 999; r++) {
-    fL.push(['=IF(AND(I' + r + '>0,J' + r + '>0),I' + r + '*J' + r + '*K' + r + ',0)']);
-    fN.push(['=IF(L' + r + '>0,L' + r + '*M' + r + ',IF(K' + r + '>0,K' + r + '*M' + r + ',0))']);
-    fQ.push(['=N' + r + '+P' + r]);
-  }
-  sh.getRange(4, 12, totalRows, 1).setFormulas(fL);
-  sh.getRange(4, 14, totalRows, 1).setFormulas(fN).setNumberFormat('"Rp"#,##0');
-  sh.getRange(4, 16, totalRows, 1).setNumberFormat('"Rp"#,##0');
-  sh.getRange(4, 17, totalRows, 1).setFormulas(fQ).setNumberFormat('"Rp"#,##0');
-
-  // Totals baris 1000 Penjualan Digital
-  sh.getRange('G1000').setValue('TOTAL').setFontWeight('bold');
-  sh.getRange('L1000').setFormula('=SUM(L4:L999)').setFontWeight('bold');
-  sh.getRange('N1000').setFormula('=SUM(N4:N999)').setNumberFormat('"Rp"#,##0').setFontWeight('bold');
-  sh.getRange('P1000').setFormula('=SUM(P4:P999)').setNumberFormat('"Rp"#,##0').setFontWeight('bold');
-  sh.getRange('Q1000').setFormula('=SUM(Q4:Q999)').setNumberFormat('"Rp"#,##0').setFontWeight('bold');
-
-  // Rumus & Total Kas Harian, Bahan, ATK (Baris 4 - 99, Total Baris 100)
-  sh.getRange('U100').setValue('TOTAL').setFontWeight('bold');
-  sh.getRange('V100:Z100').setFormulas([['=SUM(V4:V99)', '=SUM(W4:W99)', '=SUM(X4:X99)', '=SUM(Y4:Y99)', '=SUM(Z4:Z99)']])
-    .setNumberFormat('"Rp"#,##0').setFontWeight('bold');
-  sh.getRange('V4:Z99').setNumberFormat('"Rp"#,##0');
-
-  const fBahanTotal = [];
-  const fAtkTotal = [];
-  for (let r = 4; r <= 99; r++) {
-    fBahanTotal.push(['=IF(AND(AE' + r + '>0,AF' + r + '>0),AE' + r + '*AF' + r + ',0)']);
-    fAtkTotal.push(['=IF(AND(AL' + r + '>0,AM' + r + '>0),AL' + r + '*AM' + r + ',0)']);
-  }
-  sh.getRange('AG4:AG99').setFormulas(fBahanTotal).setNumberFormat('"Rp"#,##0');
-  sh.getRange('AF4:AF99').setNumberFormat('"Rp"#,##0');
-  sh.getRange('AC100').setValue('TOTAL').setFontWeight('bold');
-  sh.getRange('AG100').setFormula('=SUM(AG4:AG99)').setNumberFormat('"Rp"#,##0').setFontWeight('bold');
-
-  sh.getRange('AN4:AN99').setFormulas(fAtkTotal).setNumberFormat('"Rp"#,##0');
-  sh.getRange('AM4:AM99').setNumberFormat('"Rp"#,##0');
-  sh.getRange('AJ100').setValue('TOTAL').setFontWeight('bold');
-  sh.getRange('AN100').setFormula('=SUM(AN4:AN99)').setNumberFormat('"Rp"#,##0').setFontWeight('bold');
+  // Pasang seluruh rumus sesuai locale spreadsheet (otomatis ';' untuk Indonesia, ',' untuk US)
+  applySheetFormulas_(sh, ss);
 
   // Pre-load Aset Mesin dari MASTER_MESIN (fallback SEED_MESIN)
   sinkronAsetMesinKeSheet_(sh);
@@ -494,7 +454,7 @@ function buatSheetBulanBaru(namaBulan) {
     ['', '', ''],
     ['LABA BERSIH (Laba Kotor - Total Beban)', '=AU16-AU32', ''],
   ]);
-  sh.getRange('AU5:AU34').setNumberFormat('"Rp"#,##0');
+  safeSetNumberFormat_(sh.getRange('AU5:AU34'), '"Rp"#,##0');
   sh.setFrozenRows(3);
 
   return sh;
@@ -518,10 +478,148 @@ function sinkronAsetMesinKeSheet_(targetSheet) {
   }
   targetSheet.getRange('AQ30:AR32').setValues([
     ['TOTAL ASET MESIN', '=SUM(AR4:AR29)'],
-    ['Perawatan Mesin', '=AR30*' + CONFIG.PERAWATAN_RATE],
-    ['Penyusutan Mesin', '=AR30*' + CONFIG.PENYUSUTAN_RATE],
+    ['Perawatan Mesin', '=AR30*5/1000'],
+    ['Penyusutan Mesin', '=AR30*15/1000'],
   ]);
-  targetSheet.getRange('AR4:AR32').setNumberFormat('"Rp"#,##0');
+  safeSetNumberFormat_(targetSheet.getRange('AR4:AR32'), '"Rp"#,##0');
+}
+
+/**
+ * Aman untuk "typed column" / kolom tabel Google Sheets:
+ * tidak melempar Exception jika kolom mengunci setNumberFormat().
+ */
+function safeSetNumberFormat_(range, fmt) {
+  try {
+    range.setNumberFormat(fmt);
+  } catch (ignore) {
+    // Abaikan jika kolom termasuk typed column di Google Sheets
+  }
+}
+
+/**
+ * Deteksi pemisah argumen formula sesuai locale Google Spreadsheet.
+ * Menyertakan 'id' maupun legacy code 'in' (Indonesia) & negara desimal-koma.
+ */
+function getFormulaSep_(ss) {
+  const loc = String((ss || getSpreadsheet_()).getSpreadsheetLocale() || '').toLowerCase();
+  const semiPrefixes = [
+    'id', 'in', 'de', 'fr', 'es', 'it', 'nl', 'pt', 'ru', 'pl', 'tr', 'vi',
+    'sv', 'da', 'fi', 'no', 'nb', 'nn', 'cs', 'sk', 'hu', 'ro', 'bg',
+    'el', 'uk', 'hr', 'sl', 'sr', 'et', 'lv', 'lt', 'ca', 'eu', 'gl',
+  ];
+  for (let i = 0; i < semiPrefixes.length; i++) {
+    const p = semiPrefixes[i];
+    if (loc === p || loc.indexOf(p + '_') === 0 || loc.indexOf(p + '-') === 0) {
+      return ';';
+    }
+  }
+  return ',';
+}
+
+/**
+ * Tulis ulang seluruh rumus pada sheet bulanan.
+ * Semua rumus bebas pemisah ','/';' dan bebas desimal titik,
+ * serta aman dari error "kolom yang sedang diketik" (typed column).
+ */
+function applySheetFormulas_(sh, ss) {
+  const totalRows = 996; // baris 4..999
+  const fL = [];
+  const fN = [];
+  const fQ = [];
+  for (let r = 4; r <= 999; r++) {
+    // 100% bebas pemisah argumen ',' atau ';' — jalan di SEMUA locale Google Sheets!
+    fL.push(['=N(I' + r + ')*N(J' + r + ')*N(K' + r + ')']);
+    fN.push(['=(N(L' + r + ')+N(N(L' + r + ')=0)*N(K' + r + '))*N(M' + r + ')']);
+    fQ.push(['=N(N' + r + ')+N(P' + r + ')']);
+  }
+  const rL = sh.getRange(4, 12, totalRows, 1);
+  const rN = sh.getRange(4, 14, totalRows, 1);
+  const rP = sh.getRange(4, 16, totalRows, 1);
+  const rQ = sh.getRange(4, 17, totalRows, 1);
+  rL.setFormulas(fL);
+  rN.setFormulas(fN);
+  rQ.setFormulas(fQ);
+  safeSetNumberFormat_(rL, '0.00');
+  safeSetNumberFormat_(rN, '"Rp"#,##0');
+  safeSetNumberFormat_(rP, '"Rp"#,##0');
+  safeSetNumberFormat_(rQ, '"Rp"#,##0');
+
+  // Totals baris 1000 Penjualan Digital
+  sh.getRange('G1000').setValue('TOTAL').setFontWeight('bold');
+  const l1000 = sh.getRange('L1000').setFormula('=SUM(L4:L999)').setFontWeight('bold');
+  const n1000 = sh.getRange('N1000').setFormula('=SUM(N4:N999)').setFontWeight('bold');
+  const p1000 = sh.getRange('P1000').setFormula('=SUM(P4:P999)').setFontWeight('bold');
+  const q1000 = sh.getRange('Q1000').setFormula('=SUM(Q4:Q999)').setFontWeight('bold');
+  safeSetNumberFormat_(l1000, '0.00');
+  safeSetNumberFormat_(n1000, '"Rp"#,##0');
+  safeSetNumberFormat_(p1000, '"Rp"#,##0');
+  safeSetNumberFormat_(q1000, '"Rp"#,##0');
+
+  // Kas Harian Totals
+  sh.getRange('U100').setValue('TOTAL').setFontWeight('bold');
+  const vTot = sh.getRange('V100:Z100').setFormulas([['=SUM(V4:V99)', '=SUM(W4:W99)', '=SUM(X4:X99)', '=SUM(Y4:Y99)', '=SUM(Z4:Z99)']])
+    .setFontWeight('bold');
+  safeSetNumberFormat_(vTot, '"Rp"#,##0');
+  safeSetNumberFormat_(sh.getRange('V4:Z99'), '"Rp"#,##0');
+
+  // Pembelian Bahan & ATK (universal tanpa IF/koma)
+  const fBahanTotal = [];
+  const fAtkTotal = [];
+  for (let r = 4; r <= 99; r++) {
+    fBahanTotal.push(['=N(AE' + r + ')*N(AF' + r + ')']);
+    fAtkTotal.push(['=N(AL' + r + ')*N(AM' + r + ')']);
+  }
+  const agRange = sh.getRange('AG4:AG99').setFormulas(fBahanTotal);
+  safeSetNumberFormat_(agRange, '"Rp"#,##0');
+  safeSetNumberFormat_(sh.getRange('AF4:AF99'), '"Rp"#,##0');
+  sh.getRange('AC100').setValue('TOTAL').setFontWeight('bold');
+  const ag100 = sh.getRange('AG100').setFormula('=SUM(AG4:AG99)').setFontWeight('bold');
+  safeSetNumberFormat_(ag100, '"Rp"#,##0');
+
+  const anRange = sh.getRange('AN4:AN99').setFormulas(fAtkTotal);
+  safeSetNumberFormat_(anRange, '"Rp"#,##0');
+  safeSetNumberFormat_(sh.getRange('AM4:AM99'), '"Rp"#,##0');
+  sh.getRange('AJ100').setValue('TOTAL').setFontWeight('bold');
+  const an100 = sh.getRange('AN100').setFormula('=SUM(AN4:AN99)').setFontWeight('bold');
+  safeSetNumberFormat_(an100, '"Rp"#,##0');
+
+  // Rumus Perawatan & Penyusutan Mesin bebas desimal titik (0,5% & 1,5%)
+  if (String(sh.getRange('AQ30').getValue() || '').toUpperCase().indexOf('TOTAL') !== -1) {
+    safeSetNumberFormat_(sh.getRange('AR30').setFormula('=SUM(AR4:AR29)'), '"Rp"#,##0');
+    safeSetNumberFormat_(sh.getRange('AR31').setFormula('=AR30*5/1000'), '"Rp"#,##0');
+    safeSetNumberFormat_(sh.getRange('AR32').setFormula('=AR30*15/1000'), '"Rp"#,##0');
+  }
+}
+
+/**
+ * Jalankan manual dari menu "Danish Printcopy > Perbaiki Rumus #ERROR! Semua Sheet"
+ * untuk memperbaiki tab bulanan existing yang terlanjur menampilkan #ERROR!.
+ */
+function perbaikiRumusSemuaSheet() {
+  const ss = getSpreadsheet_();
+  const masterNames = [
+    CONFIG.MASTER_SHEETS.KATALOG,
+    CONFIG.MASTER_SHEETS.PELANGGAN,
+    CONFIG.MASTER_SHEETS.STOK,
+    CONFIG.MASTER_SHEETS.MESIN,
+    CONFIG.MASTER_SHEETS.CONFIG,
+    'CONFIG_TOKO',
+  ];
+  let fixedCount = 0;
+  ss.getSheets().forEach(function(sh) {
+    const name = sh.getName();
+    if (masterNames.indexOf(name) !== -1) return;
+    if (sh.getMaxColumns() < 42) return;
+    const headerB3 = String(sh.getRange('B3').getValue() || '').toUpperCase();
+    if (headerB3.indexOf('NOTA') !== -1 || headerB3.indexOf('NO.') !== -1) {
+      applySheetFormulas_(sh, ss);
+      fixedCount++;
+    }
+  });
+  try {
+    SpreadsheetApp.getUi().alert('Selesai! Rumus berhasil diperbaiki pada ' + fixedCount + ' sheet bulanan (locale: ' + ss.getSpreadsheetLocale() + ').');
+  } catch (ignore) {}
+  return fixedCount;
 }
 
 // ==================== API: DAFTAR SHEET & BUNDLE DATA ===============
@@ -850,10 +948,10 @@ function hapusOrderRow(token, namaSheet, sheetRow) {
   // Geser ke atas HANYA blok Penjualan Digital (B:S) agar blok lain tetap aman
   const lastRow = 999;
   sh.getRange(r, 2, 1, 18).clearContent();
-  // Kembalikan rumus di L, N, Q pada baris yang dikosongkan
-  sh.getRange(r, 12).setFormula('=IF(AND(I' + r + '>0,J' + r + '>0),I' + r + '*J' + r + '*K' + r + ',0)');
-  sh.getRange(r, 14).setFormula('=IF(L' + r + '>0,L' + r + '*M' + r + ',IF(K' + r + '>0,K' + r + '*M' + r + ',0))');
-  sh.getRange(r, 17).setFormula('=N' + r + '+P' + r);
+  // Kembalikan rumus universal bebas #ERROR! di L, N, Q (tanpa pemisah ',' atau ';')
+  sh.getRange(r, 12).setFormula('=N(I' + r + ')*N(J' + r + ')*N(K' + r + ')');
+  sh.getRange(r, 14).setFormula('=(N(L' + r + ')+N(N(L' + r + ')=0)*N(K' + r + '))*N(M' + r + ')');
+  sh.getRange(r, 17).setFormula('=N(N' + r + ')+N(P' + r + ')');
   return { ok: true, deletedRow: r };
 }
 
@@ -1037,6 +1135,280 @@ function updateStokOtomatis_(ss, namaBarang, qtyTambah, harga, supplier) {
       sh.getRange(i + 2, 9).setValue(formatIsoDate_(new Date()));
       return;
     }
+  }
+}
+
+// ============= ENDPOINT SINKRONISASI LANGSUNG (doPost) ===============
+
+/**
+ * Menerima data langsung dari Aplikasi Web Danish Printcopy via HTTP POST
+ * (Content-Type: text/plain agar bebas blokir CORS preflight di browser).
+ *
+ * Opsional keamanan: Tambahkan Script Property bernama SYNC_KEY
+ * di Project Settings > Script Properties jika ingin membatasi akses.
+ */
+function jsonResponse_(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function verifySyncKey_(incomingKey) {
+  const expected = PropertiesService.getScriptProperties().getProperty('SYNC_KEY') || '';
+  if (!expected) return true;
+  return String(incomingKey || '').trim() === expected.trim();
+}
+
+function writeOrderInputRow_(sh, r, item) {
+  const p = num_(item.panjang);
+  const l = num_(item.lebar);
+  const qty = num_(item.jumlah) || 1;
+  const harga = num_(item.hargaSatuan);
+  const desain = num_(item.desain);
+  const noteStatus = [item.status || 'Masih Ditoko', item.statusProduksi ? 'Produksi: ' + item.statusProduksi : '']
+    .filter(Boolean)
+    .join(' | ');
+  sh.getRange(r, 2, 1, 9).setValues([[
+    item.noNota || '',
+    item.tanggal || '',
+    item.namaCustomer || '',
+    "'" + (item.noTelepon || ''),
+    item.platform || 'Offline Toko',
+    item.namaProduk || '',
+    item.bahan || '',
+    p,
+    l,
+  ]]);
+  sh.getRange(r, 11).setValue(qty);
+  sh.getRange(r, 13).setValue(harga);
+  sh.getRange(r, 15, 1, 2).setValues([[item.finishing || '', desain]]);
+  sh.getRange(r, 18, 1, 2).setValues([[item.metodeBayar || '', noteStatus]]);
+}
+
+function doPost(e) {
+  const lock = LockService.getScriptLock();
+  try {
+    if (!e || !e.postData || !e.postData.contents) {
+      return jsonResponse_({ ok: false, message: 'Body request kosong.' });
+    }
+    const body = JSON.parse(e.postData.contents);
+    if (!verifySyncKey_(body.syncKey)) {
+      return jsonResponse_({ ok: false, message: 'Kunci sinkronisasi (SYNC_KEY) tidak cocok.' });
+    }
+
+    const action = String(body.action || '');
+    const ss = getSpreadsheet_();
+
+    if (action === 'ping') {
+      return jsonResponse_({
+        ok: true,
+        action: 'ping',
+        spreadsheetName: ss.getName(),
+        spreadsheetId: ss.getId(),
+        time: new Date().toISOString(),
+      });
+    }
+
+    lock.waitLock(15000);
+    const sheetName = String(body.sheetName || '').trim();
+    const sh = sheetName ? (ss.getSheetByName(sheetName) || buatSheetBulanBaru(sheetName)) : null;
+
+    if (action === 'syncMonth') {
+      if (!sh) return jsonResponse_({ ok: false, message: 'Nama sheet bulan tidak valid.' });
+
+      const penjualan = Array.isArray(body.penjualan) ? body.penjualan : [];
+      const kasHarian = Array.isArray(body.kasHarian) ? body.kasHarian : [];
+      const pembelianBahan = Array.isArray(body.pembelianBahan) ? body.pembelianBahan : [];
+      const pembelianAtk = Array.isArray(body.pembelianAtk) ? body.pembelianAtk : [];
+
+      // Bersihkan hanya sel input (rumus di L, N, Q, AG, AN, AR, AT:AV tetap utuh)
+      sh.getRange(4, 2, 996, 10).clearContent(); // B:K
+      sh.getRange(4, 13, 996, 1).clearContent(); // M
+      sh.getRange(4, 15, 996, 2).clearContent(); // O:P
+      sh.getRange(4, 18, 996, 2).clearContent(); // R:S
+      sh.getRange(4, 21, 96, 7).clearContent();  // U:AA
+      sh.getRange(4, 29, 96, 4).clearContent();  // AC:AF
+      sh.getRange(4, 34, 96, 1).clearContent();  // AH
+      sh.getRange(4, 36, 96, 4).clearContent();  // AJ:AM
+      sh.getRange(4, 41, 96, 1).clearContent();  // AO
+
+      penjualan.slice(0, 996).forEach(function(it, idx) {
+        writeOrderInputRow_(sh, 4 + idx, it);
+      });
+
+      if (kasHarian.length > 0) {
+        const kasRows = kasHarian.slice(0, 96).map(function(k) {
+          return [
+            k.tanggal || '',
+            num_(k.cashDigital),
+            num_(k.debitDigital),
+            num_(k.cashFc),
+            num_(k.debitFc),
+            num_(k.out),
+            k.keterangan || '',
+          ];
+        });
+        sh.getRange(4, 21, kasRows.length, 7).setValues(kasRows);
+      }
+
+      if (pembelianBahan.length > 0) {
+        const bInput = pembelianBahan.slice(0, 96).map(function(b) {
+          return [b.tanggal || '', b.namaBarang || '', num_(b.jumlah), num_(b.harga)];
+        });
+        const bKet = pembelianBahan.slice(0, 96).map(function(b) {
+          return [(b.supplier ? '[' + b.supplier + '] ' : '') + (b.keterangan || '')];
+        });
+        sh.getRange(4, 29, bInput.length, 4).setValues(bInput);
+        sh.getRange(4, 34, bKet.length, 1).setValues(bKet);
+      }
+
+      if (pembelianAtk.length > 0) {
+        const aInput = pembelianAtk.slice(0, 96).map(function(a) {
+          return [a.tanggal || '', a.namaBarang || '', num_(a.jumlah), num_(a.harga)];
+        });
+        const aKet = pembelianAtk.slice(0, 96).map(function(a) {
+          return [(a.supplier ? '[' + a.supplier + '] ' : '') + (a.keterangan || '')];
+        });
+        sh.getRange(4, 36, aInput.length, 4).setValues(aInput);
+        sh.getRange(4, 41, aKet.length, 1).setValues(aKet);
+      }
+
+      if (body.store && typeof body.store === 'object') {
+        const cfgSh = ensureStoreConfigSheet_();
+        const keys = Object.keys(body.store);
+        if (keys.length > 0) {
+          cfgSh.getRange(2, 1, Math.max(1, cfgSh.getLastRow() - 1), 2).clearContent();
+          cfgSh.getRange(2, 1, keys.length, 2).setValues(
+            keys.map(function(k) { return [k, String(body.store[k] || '')]; })
+          );
+        }
+      }
+
+      // Pastikan seluruh rumus bebas #ERROR! (otomatis sesuaikan pemisah locale id_ID vs en_US)
+      applySheetFormulas_(sh, ss);
+
+      return jsonResponse_({
+        ok: true,
+        action: 'syncMonth',
+        sheetName: sh.getName(),
+        syncedCounts: {
+          penjualan: Math.min(penjualan.length, 996),
+          kasHarian: Math.min(kasHarian.length, 96),
+          pembelianBahan: Math.min(pembelianBahan.length, 96),
+          pembelianAtk: Math.min(pembelianAtk.length, 96),
+        },
+        time: new Date().toISOString(),
+      });
+    }
+
+    if (action === 'fixFormulas') {
+      const count = perbaikiRumusSemuaSheet();
+      return jsonResponse_({ ok: true, action: 'fixFormulas', fixedCount: count, time: new Date().toISOString() });
+    }
+
+    if (action === 'addOrders') {
+      if (!sh) return jsonResponse_({ ok: false, message: 'Nama sheet bulan tidak valid.' });
+      const orders = Array.isArray(body.orders) ? body.orders : [];
+      orders.forEach(function(item) {
+        const r = findFirstEmptyRow_(sh, 'B', 4, 999);
+        writeOrderInputRow_(sh, r, item);
+      });
+      if (orders.length > 0) {
+        tambahPelangganJikaBaru_(ss, orders[0]);
+      }
+      if (body.autoKas) {
+        const k = body.autoKas;
+        const kr = findFirstEmptyRow_(sh, 'U', 4, 99);
+        sh.getRange(kr, 21, 1, 7).setValues([[
+          k.tanggal || '',
+          num_(k.cashDigital),
+          num_(k.debitDigital),
+          num_(k.cashFc),
+          num_(k.debitFc),
+          num_(k.out),
+          k.keterangan || '',
+        ]]);
+      }
+      return jsonResponse_({ ok: true, action: 'addOrders', sheetName: sh.getName(), time: new Date().toISOString() });
+    }
+
+    if (action === 'lunasiNota') {
+      if (!sh) return jsonResponse_({ ok: false, message: 'Nama sheet bulan tidak valid.' });
+      const noNota = String(body.noNota || '').trim();
+      const metode = body.metode === 'Lunas Cash' ? 'Lunas Cash' : 'Lunas Transfer';
+      const notaVals = sh.getRange(4, 2, 996, 1).getValues();
+      const custVals = sh.getRange(4, 4, 996, 1).getValues();
+      const subVals = sh.getRange(4, 17, 996, 1).getValues();
+      const payVals = sh.getRange(4, 18, 996, 1).getValues();
+      let sisa = 0;
+      let customer = '';
+      for (let i = 0; i < notaVals.length; i++) {
+        if (String(notaVals[i][0] || '').trim() === noNota) {
+          const oldMetode = String(payVals[i][0] || '').trim();
+          const sub = num_(subVals[i][0]);
+          if (oldMetode === 'Belum Lunas') sisa += sub;
+          else if (oldMetode === 'DP 75%') sisa += Math.round(sub * 0.25);
+          if (!customer) customer = String(custVals[i][0] || '');
+          sh.getRange(4 + i, 18).setValue(metode);
+        }
+      }
+      if (sisa > 0) {
+        const kr = findFirstEmptyRow_(sh, 'U', 4, 99);
+        const isCash = metode === 'Lunas Cash';
+        sh.getRange(kr, 21, 1, 7).setValues([[
+          formatIsoDate_(new Date()),
+          isCash ? sisa : 0,
+          isCash ? 0 : sisa,
+          0,
+          0,
+          0,
+          'Pelunasan ' + customer + ' (' + (isCash ? 'Cash' : 'Transfer') + ') [' + noNota + ']',
+        ]]);
+      }
+      return jsonResponse_({ ok: true, action: 'lunasiNota', sheetName: sh.getName(), time: new Date().toISOString() });
+    }
+
+    if (action === 'addKas') {
+      if (!sh) return jsonResponse_({ ok: false, message: 'Nama sheet bulan tidak valid.' });
+      const rows = Array.isArray(body.rows) ? body.rows : [];
+      rows.forEach(function(k) {
+        const kr = findFirstEmptyRow_(sh, 'U', 4, 99);
+        sh.getRange(kr, 21, 1, 7).setValues([[
+          k.tanggal || '',
+          num_(k.cashDigital),
+          num_(k.debitDigital),
+          num_(k.cashFc),
+          num_(k.debitFc),
+          num_(k.out),
+          k.keterangan || '',
+        ]]);
+      });
+      return jsonResponse_({ ok: true, action: 'addKas', sheetName: sh.getName(), time: new Date().toISOString() });
+    }
+
+    if (action === 'addPembelian') {
+      if (!sh) return jsonResponse_({ ok: false, message: 'Nama sheet bulan tidak valid.' });
+      const isBahan = body.tipe === 'bahan';
+      const startCol = isBahan ? 29 : 36;
+      const colLetter = isBahan ? 'AC' : 'AJ';
+      const items = Array.isArray(body.items) ? body.items : [];
+      items.forEach(function(item) {
+        const r = findFirstEmptyRow_(sh, colLetter, 4, 99);
+        const ket = (item.supplier ? '[' + item.supplier + '] ' : '') + (item.keterangan || '');
+        sh.getRange(r, startCol, 1, 4).setValues([[
+          item.tanggal || '', item.namaBarang || '', num_(item.jumlah), num_(item.harga),
+        ]]);
+        sh.getRange(r, startCol + 5).setValue(ket);
+        updateStokOtomatis_(ss, item.namaBarang, num_(item.jumlah), num_(item.harga), item.supplier);
+      });
+      return jsonResponse_({ ok: true, action: 'addPembelian', sheetName: sh.getName(), time: new Date().toISOString() });
+    }
+
+    return jsonResponse_({ ok: false, message: 'Aksi tidak dikenali: ' + action });
+  } catch (err) {
+    return jsonResponse_({ ok: false, message: err && err.message ? err.message : String(err) });
+  } finally {
+    try { lock.releaseLock(); } catch (ignore) {}
   }
 }
 `;

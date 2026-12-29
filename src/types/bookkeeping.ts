@@ -156,6 +156,10 @@ export interface MonthlySheetData {
 export interface AppDatabase {
   spreadsheetUrl: string;
   spreadsheetId: string;
+  gasWebAppUrl?: string;
+  gasAutoSync?: boolean;
+  gasSyncKey?: string;
+  gasLastSyncedAt?: string;
   activeMonthKey: string;
   months: Record<string, MonthlySheetData>;
   asetMesin: AsetMesinItem[];
