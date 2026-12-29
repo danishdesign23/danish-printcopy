@@ -1,0 +1,6 @@
+{
+  "name": "Danish Printcopy — Sistem Pembukuan",
+  "description": "Sistem Pembukuan Digital Printing & Fotocopy terintegrasi Google Sheets dengan generator kode Google Apps Script lengkap, laporan laba rugi otomatis, manajemen aset mesin, stok bahan, dan cetak nota.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
