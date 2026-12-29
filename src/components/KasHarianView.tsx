@@ -1,11 +1,13 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, Trash2, X } from 'lucide-react';
+import { FileSpreadsheet, Plus, Trash2, X } from 'lucide-react';
 import { KasHarianItem } from '../types/bookkeeping';
 import { formatDateId, formatRupiah } from '../data/initialData';
+import { exportKasHarianCsv } from '../utils/exportCsv';
 
 interface KasHarianViewProps {
   items: KasHarianItem[];
   monthKey: string;
+  monthLabel: string;
   onAddItems: (rows: KasHarianItem[]) => void;
   onDeleteItem: (id: string) => void;
 }
@@ -19,6 +21,7 @@ interface OutLine {
 export const KasHarianView: React.FC<KasHarianViewProps> = ({
   items,
   monthKey,
+  monthLabel,
   onAddItems,
   onDeleteItem,
 }) => {
@@ -280,6 +283,20 @@ export const KasHarianView: React.FC<KasHarianViewProps> = ({
 
       {/* Kas Harian Table */}
       <div className="bg-white border border-[#E2E6EC] rounded-xl overflow-hidden">
+        <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2 bg-slate-50/50">
+          <div className="text-xs font-bold text-slate-800">
+            Riwayat Kas Harian ({items.length} baris)
+          </div>
+          <button
+            type="button"
+            disabled={items.length === 0}
+            onClick={() => exportKasHarianCsv(items, monthLabel)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 disabled:opacity-50 rounded-lg whitespace-nowrap"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            Ekspor CSV
+          </button>
+        </div>
         <div className="overflow-x-auto thin-scroll">
           <table className="w-full text-xs">
             <thead>

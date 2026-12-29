@@ -50,7 +50,7 @@ const MODULE_META: Record<ModuleKey, { title: string; subtitle: string }> = {
   pelanggan: { title: 'Data Pelanggan', subtitle: 'Database customer, instansi, dan kontak WhatsApp' },
   stok: { title: 'Stok Bahan & ATK', subtitle: 'Pantau persediaan dan peringatan batas minimum stok' },
   gas_code: { title: 'Kode Google Apps Script', subtitle: 'Code.gs, Login.html, Index.html, dan appsscript.json siap tempel' },
-  pengaturan: { title: 'Pengaturan', subtitle: 'Profil toko, rekening/QRIS pembayaran, dan keamanan akun admin' },
+  pengaturan: { title: 'Pengaturan', subtitle: 'Profil toko, rekening/QRIS, backup & restore data, serta akun admin' },
 };
 
 export default function App() {
@@ -175,6 +175,11 @@ export default function App() {
   const handleSaveStore = (nextStore: StoreIdentity) => {
     setDb((prev) => ({ ...prev, storeConfig: nextStore }));
     showToast('Profil & identitas toko berhasil disimpan.');
+  };
+
+  const handleRestoreDatabase = (nextDb: AppDatabase) => {
+    setDb(nextDb);
+    showToast('Seluruh data berhasil dipulihkan dari file backup.');
   };
 
   // Penjualan handlers (with automatic Kas Harian & Piutang sync)
@@ -550,9 +555,12 @@ export default function App() {
           {activeModule === 'dashboard' && (
             <DashboardView
               monthData={activeMonth}
+              allMonths={monthKeys.map((k) => db.months[k])}
               asetMesin={db.asetMesin}
               stok={db.stok}
               onNavigate={setActiveModule}
+              onSelectMonth={(key) => setDb((prev) => ({ ...prev, activeMonthKey: key }))}
+              onCreateNextMonth={handleCreateNextMonth}
               onLoadSimulation={handleLoadSimulation}
             />
           )}
@@ -564,6 +572,7 @@ export default function App() {
               pelanggan={db.pelanggan}
               store={activeStore}
               monthKey={db.activeMonthKey}
+              monthLabel={activeMonth.label}
               onAddItems={handleAddOrders}
               onUpdateItem={handleUpdateOrder}
               onDeleteItem={(item) => setPendingDeleteOrder(item)}
@@ -576,6 +585,7 @@ export default function App() {
             <KasHarianView
               items={activeMonth.kasHarian}
               monthKey={db.activeMonthKey}
+              monthLabel={activeMonth.label}
               onAddItems={handleAddKas}
               onDeleteItem={handleDeleteKas}
             />
@@ -587,6 +597,7 @@ export default function App() {
               items={activeMonth.pembelianBahan}
               stok={db.stok}
               monthKey={db.activeMonthKey}
+              monthLabel={activeMonth.label}
               onAddItems={(newItems) => handleAddPembelian('bahan', newItems)}
               onDeleteItem={(id) => handleDeletePembelian('bahan', id)}
             />
@@ -598,6 +609,7 @@ export default function App() {
               items={activeMonth.pembelianAtk}
               stok={db.stok}
               monthKey={db.activeMonthKey}
+              monthLabel={activeMonth.label}
               onAddItems={(newItems) => handleAddPembelian('atk', newItems)}
               onDeleteItem={(id) => handleDeletePembelian('atk', id)}
             />
@@ -663,7 +675,10 @@ export default function App() {
           {activeModule === 'pengaturan' && (
             <PengaturanView
               store={activeStore}
+              db={db}
+              activeMonth={activeMonth}
               onSaveStore={handleSaveStore}
+              onRestoreDatabase={handleRestoreDatabase}
               currentUsername={authUser}
               onChangeUsername={(u) => handleLogin(u)}
             />

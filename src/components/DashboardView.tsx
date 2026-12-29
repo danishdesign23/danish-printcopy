@@ -3,6 +3,8 @@ import {
   ResponsiveContainer,
   BarChart,
   Bar,
+  Line,
+  ComposedChart,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -10,8 +12,9 @@ import {
   Cell,
   PieChart,
   Pie,
+  Legend,
 } from 'recharts';
-import { AlertTriangle, ArrowRight, Database } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Database, Plus, TrendingDown, TrendingUp } from 'lucide-react';
 import {
   AsetMesinItem,
   ModuleKey,
@@ -23,12 +26,16 @@ import {
   formatRupiah,
   formatShortRupiah,
 } from '../data/initialData';
+import { buildMonthlyComparisonData } from '../utils/exportCsv';
 
 interface DashboardViewProps {
   monthData: MonthlySheetData;
+  allMonths: MonthlySheetData[];
   asetMesin: AsetMesinItem[];
   stok: StokBahanItem[];
   onNavigate: (key: ModuleKey) => void;
+  onSelectMonth: (key: string) => void;
+  onCreateNextMonth: () => void;
   onLoadSimulation: () => void;
 }
 
@@ -36,9 +43,12 @@ type PeriodFilter = 'harian' | 'mingguan' | 'bulanan' | 'custom';
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
   monthData,
+  allMonths,
   asetMesin,
   stok,
   onNavigate,
+  onSelectMonth,
+  onCreateNextMonth,
   onLoadSimulation,
 }) => {
   const [period, setPeriod] = useState<PeriodFilter>('bulanan');
@@ -161,6 +171,33 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     monthData.kasHarian.length > 0 ||
     monthData.pembelianBahan.length > 0 ||
     monthData.pembelianAtk.length > 0;
+
+  const monthlyComparison = useMemo(
+    () => buildMonthlyComparisonData(allMonths, asetMesin),
+    [allMonths, asetMesin]
+  );
+
+  const activeMonthIdx = monthlyComparison.findIndex((m) => m.key === monthData.key);
+  const prevMonthSummary = activeMonthIdx > 0 ? monthlyComparison[activeMonthIdx - 1] : null;
+  const activeMonthSummary = activeMonthIdx >= 0 ? monthlyComparison[activeMonthIdx] : null;
+
+  const calcDeltaPct = (curr: number, prev: number) => {
+    if (prev === 0) return curr === 0 ? 0 : null;
+    return ((curr - prev) / Math.abs(prev)) * 100;
+  };
+
+  const omzetDelta =
+    activeMonthSummary && prevMonthSummary
+      ? activeMonthSummary.pendapatan - prevMonthSummary.pendapatan
+      : null;
+  const omzetDeltaPct =
+    activeMonthSummary && prevMonthSummary
+      ? calcDeltaPct(activeMonthSummary.pendapatan, prevMonthSummary.pendapatan)
+      : null;
+  const labaDelta =
+    activeMonthSummary && prevMonthSummary
+      ? activeMonthSummary.labaBersih - prevMonthSummary.labaBersih
+      : null;
 
   return (
     <div className="space-y-6">
@@ -444,6 +481,162 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </div>
           )}
         </div>
+      </div>
+
+      {/* Multi-Month Revenue & Profit Comparison */}
+      <div className="bg-white border border-[#E2E6EC] rounded-xl p-5 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900">
+              Perbandingan Omzet &amp; Laba Antar Bulan
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Ringkasan tren {monthlyComparison.length} bulan yang tersimpan untuk memantau pertumbuhan usaha.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {prevMonthSummary && omzetDelta !== null && (
+              <span
+                className={`inline-flex items-center gap-1 text-xs font-semibold tabular-nums ${
+                  omzetDelta >= 0 ? 'text-emerald-700' : 'text-red-700'
+                }`}
+              >
+                {omzetDelta >= 0 ? (
+                  <TrendingUp className="w-3.5 h-3.5" />
+                ) : (
+                  <TrendingDown className="w-3.5 h-3.5" />
+                )}
+                Omzet {omzetDelta >= 0 ? '+' : ''}
+                {formatShortRupiah(omzetDelta)}
+                {omzetDeltaPct !== null ? ` (${omzetDeltaPct >= 0 ? '+' : ''}${omzetDeltaPct.toFixed(1)}%)` : ''} vs{' '}
+                {prevMonthSummary.shortLabel}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={onCreateNextMonth}
+              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-[#1E56A0] bg-[#EFF4FB] hover:bg-blue-100 rounded-lg whitespace-nowrap"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Tambah Bulan
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+          <div className="xl:col-span-7 h-[250px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <ComposedChart data={monthlyComparison} margin={{ top: 8, right: 12, left: 4, bottom: 4 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                <XAxis
+                  dataKey="shortLabel"
+                  tick={{ fontSize: 11, fill: '#475569' }}
+                  axisLine={{ stroke: '#CBD5E1' }}
+                  tickLine={false}
+                />
+                <YAxis
+                  tickFormatter={(v) => formatShortRupiah(Number(v))}
+                  tick={{ fontSize: 11, fill: '#64748B' }}
+                  axisLine={false}
+                  tickLine={false}
+                  width={62}
+                />
+                <Tooltip
+                  formatter={(value: unknown, name: unknown) => [formatRupiah(Number(value)), String(name)]}
+                  labelFormatter={(label) => {
+                    const row = monthlyComparison.find((m) => m.shortLabel === label);
+                    return row ? row.label : String(label);
+                  }}
+                  contentStyle={{ fontSize: 12, borderRadius: 8, border: '1px solid #E2E6EC' }}
+                />
+                <Legend wrapperStyle={{ fontSize: 11 }} />
+                <Bar dataKey="pendapatan" name="Omzet" fill="#1E56A0" radius={[4, 4, 0, 0]} maxBarSize={36} />
+                <Bar dataKey="pengeluaran" name="HPP & Beban" fill="#94A3B8" radius={[4, 4, 0, 0]} maxBarSize={36} />
+                <Line
+                  type="monotone"
+                  dataKey="labaBersih"
+                  name="Laba Bersih"
+                  stroke="#0F766E"
+                  strokeWidth={2.5}
+                  dot={{ r: 4, fill: '#0F766E' }}
+                />
+              </ComposedChart>
+            </ResponsiveContainer>
+          </div>
+
+          <div className="xl:col-span-5 overflow-x-auto thin-scroll border border-slate-200 rounded-lg">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                  <th className="px-3 py-2.5 text-left font-semibold">Bulan</th>
+                  <th className="px-3 py-2.5 text-right font-semibold">Omzet</th>
+                  <th className="px-3 py-2.5 text-right font-semibold">Laba Bersih</th>
+                  <th className="px-3 py-2.5 text-right font-semibold">Order</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {monthlyComparison.map((row) => {
+                  const isActive = row.key === monthData.key;
+                  return (
+                    <tr
+                      key={row.key}
+                      onClick={() => onSelectMonth(row.key)}
+                      className={`cursor-pointer transition-colors ${
+                        isActive ? 'bg-[#EFF4FB]' : 'hover:bg-slate-50'
+                      }`}
+                    >
+                      <td className="px-3 py-2.5 whitespace-nowrap">
+                        <span className={`font-semibold ${isActive ? 'text-[#1E56A0]' : 'text-slate-900'}`}>
+                          {row.shortLabel}
+                        </span>
+                        {isActive && (
+                          <span className="ml-1.5 text-[10px] font-medium text-[#1E56A0]">(aktif)</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 text-right tabular-nums text-slate-800 whitespace-nowrap">
+                        {formatShortRupiah(row.pendapatan)}
+                      </td>
+                      <td
+                        className={`px-3 py-2.5 text-right font-semibold tabular-nums whitespace-nowrap ${
+                          row.labaBersih >= 0 ? 'text-emerald-700' : 'text-red-700'
+                        }`}
+                      >
+                        {formatShortRupiah(row.labaBersih)}
+                      </td>
+                      <td className="px-3 py-2.5 text-right tabular-nums text-slate-600">
+                        {row.totalOrder}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {monthlyComparison.length === 1 && (
+          <p className="text-[11px] text-slate-500">
+            Saat ini baru terdapat 1 bulan data. Klik <strong>Tambah Bulan</strong> di atas untuk membuat periode berikutnya agar perbandingan naik/turun omzet dan laba langsung terlihat otomatis.
+          </p>
+        )}
+        {prevMonthSummary && labaDelta !== null && (
+          <div className="text-[11px] text-slate-600 border-t border-slate-100 pt-3 flex flex-wrap gap-x-4 gap-y-1 tabular-nums">
+            <span>
+              Bulan lalu ({prevMonthSummary.label}): Omzet{' '}
+              <strong className="text-slate-900">{formatRupiah(prevMonthSummary.pendapatan)}</strong> · Laba{' '}
+              <strong className={prevMonthSummary.labaBersih >= 0 ? 'text-emerald-700' : 'text-red-700'}>
+                {formatRupiah(prevMonthSummary.labaBersih)}
+              </strong>
+            </span>
+            <span>
+              Perubahan Laba Bersih:{' '}
+              <strong className={labaDelta >= 0 ? 'text-emerald-700' : 'text-red-700'}>
+                {labaDelta >= 0 ? '+' : ''}
+                {formatRupiah(labaDelta)}
+              </strong>
+            </span>
+          </div>
+        )}
       </div>
     </div>
   );

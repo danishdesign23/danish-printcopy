@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { FileDown, Plus, Printer, Trash2 } from 'lucide-react';
+import { FileDown, FileSpreadsheet, Plus, Printer, Trash2 } from 'lucide-react';
 import { AsetMesinItem, BebanTetapItem, MonthlySheetData, StoreIdentity } from '../types/bookkeeping';
 import { STORE_IDENTITY, calculateMachineTotals, formatRupiah } from '../data/initialData';
 import { exportLabaRugiPdf } from '../utils/exportLabaRugiPdf';
+import { exportLabaRugiCsv } from '../utils/exportCsv';
 
 interface LabaRugiViewProps {
   monthData: MonthlySheetData;
@@ -131,7 +132,15 @@ export const LabaRugiView: React.FC<LabaRugiViewProps> = ({
         <p className="text-sm text-slate-600">
           Terhubung otomatis ke Kas Harian (V–Z), HPP Bahan &amp; ATK (AG &amp; AN), Penyusutan &amp; Perawatan Mesin (AR31–AR32), serta pos beban tetap.
         </p>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => exportLabaRugiCsv(monthData, asetMesin)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg whitespace-nowrap transition-colors"
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            Ekspor CSV
+          </button>
           <button
             type="button"
             onClick={handleExportPdf}

@@ -380,6 +380,10 @@ export function buildWhatsAppNotaUrl(order: PenjualanItem, store: StoreIdentity 
     `*SUBTOTAL : ${formatRupiah(order.subTotal)}*`,
     `Pembayaran: ${order.metodeBayar}`,
     `Status   : ${order.status}`,
+    order.statusProduksi ? `Produksi : ${order.statusProduksi}` : '',
+    order.statusProduksi === 'Siap Ambil'
+      ? `Info     : Pesanan Anda sudah *SIAP DIAMBIL* di toko.`
+      : '',
     order.catatan ? `Catatan  : ${order.catatan}` : '',
     `--------------------------------`,
     `Rekening Pembayaran:`,

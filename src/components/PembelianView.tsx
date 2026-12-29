@@ -1,13 +1,15 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, FileSpreadsheet, Plus, Trash2 } from 'lucide-react';
 import { PembelianItem, StokBahanItem } from '../types/bookkeeping';
 import { formatDateId, formatRupiah } from '../data/initialData';
+import { exportPembelianCsv } from '../utils/exportCsv';
 
 interface PembelianViewProps {
   mode: 'atk' | 'bahan';
   items: PembelianItem[];
   stok: StokBahanItem[];
   monthKey: string;
+  monthLabel: string;
   onAddItems: (items: PembelianItem[]) => void;
   onDeleteItem: (id: string) => void;
 }
@@ -25,6 +27,7 @@ export const PembelianView: React.FC<PembelianViewProps> = ({
   items,
   stok,
   monthKey,
+  monthLabel,
   onAddItems,
   onDeleteItem,
 }) => {
@@ -320,6 +323,20 @@ export const PembelianView: React.FC<PembelianViewProps> = ({
 
       {/* Purchase History Table */}
       <div className="bg-white border border-[#E2E6EC] rounded-xl overflow-hidden">
+        <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2 bg-slate-50/50">
+          <div className="text-xs font-bold text-slate-800">
+            Riwayat Pembelian {isBahan ? 'Bahan Digital Printing' : 'ATK & Kertas'} ({items.length} baris)
+          </div>
+          <button
+            type="button"
+            disabled={items.length === 0}
+            onClick={() => exportPembelianCsv(mode, items, monthLabel)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 disabled:opacity-50 rounded-lg whitespace-nowrap"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            Ekspor CSV
+          </button>
+        </div>
         <div className="overflow-x-auto thin-scroll">
           <table className="w-full text-xs">
             <thead>

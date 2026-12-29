@@ -1,28 +1,58 @@
-import React, { useEffect, useState } from 'react';
-import { Check, KeyRound, RotateCcw, Save, Store } from 'lucide-react';
-import { StoreIdentity } from '../types/bookkeeping';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Check,
+  DatabaseBackup,
+  Download,
+  FileSpreadsheet,
+  KeyRound,
+  RotateCcw,
+  Save,
+  Store,
+  Upload,
+} from 'lucide-react';
+import { AppDatabase, MonthlySheetData, StoreIdentity } from '../types/bookkeeping';
 import { STORE_IDENTITY } from '../data/initialData';
 import {
   loadStoredAdminConfig,
   saveAdminCredentials,
   verifyAdminCredentials,
 } from '../utils/adminAuth';
+import {
+  ParsedBackupResult,
+  exportFullDatabaseBackupJson,
+  exportKasHarianCsv,
+  exportLabaRugiCsv,
+  exportPembelianCsv,
+  exportPenjualanCsv,
+  parseDatabaseBackupJson,
+} from '../utils/exportCsv';
 
 interface PengaturanViewProps {
   store: StoreIdentity;
+  db: AppDatabase;
+  activeMonth: MonthlySheetData;
   onSaveStore: (next: StoreIdentity) => void;
+  onRestoreDatabase: (nextDb: AppDatabase) => void;
   currentUsername: string;
   onChangeUsername: (nextUsername: string) => void;
 }
 
 export const PengaturanView: React.FC<PengaturanViewProps> = ({
   store,
+  db,
+  activeMonth,
   onSaveStore,
+  onRestoreDatabase,
   currentUsername,
   onChangeUsername,
 }) => {
   const [form, setForm] = useState<StoreIdentity>(store);
   const [savedStoreToast, setSavedStoreToast] = useState(false);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [pendingRestore, setPendingRestore] = useState<ParsedBackupResult | null>(null);
+  const [backupError, setBackupError] = useState('');
+  const [backupSuccess, setBackupSuccess] = useState('');
 
   const [adminUser, setAdminUser] = useState(() => loadStoredAdminConfig()?.username || currentUsername || 'admin');
   const [oldPassword, setOldPassword] = useState('');
@@ -102,6 +132,32 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
     } finally {
       setSavingAuth(false);
     }
+  };
+
+  const handleSelectBackupFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    setBackupError('');
+    setBackupSuccess('');
+    setPendingRestore(null);
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = parseDatabaseBackupJson(text);
+      setPendingRestore(parsed);
+    } catch (err) {
+      setBackupError(err instanceof Error ? err.message : 'Gagal membaca file backup.');
+    } finally {
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleConfirmRestore = () => {
+    if (!pendingRestore) return;
+    onRestoreDatabase(pendingRestore.db);
+    setBackupSuccess(
+      `Data berhasil dipulihkan (${pendingRestore.monthCount} bulan, ${pendingRestore.orderCount} baris penjualan).`
+    );
+    setPendingRestore(null);
   };
 
   return (
@@ -356,6 +412,140 @@ export const PengaturanView: React.FC<PengaturanViewProps> = ({
           </button>
         </div>
       </form>
+
+      {/* Backup, Restore & Excel CSV Export Card */}
+      <div className="bg-white border border-[#E2E6EC] rounded-xl p-6 space-y-5">
+        <div className="flex items-start gap-3 pb-4 border-b border-slate-200">
+          <div className="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+            <DatabaseBackup className="w-4 h-4" />
+          </div>
+          <div>
+            <h3 className="text-sm font-bold text-slate-900">Backup, Restore &amp; Ekspor Excel CSV</h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Unduh cadangan penuh seluruh bulan, aset mesin, katalog, pelanggan, dan stok dalam format JSON, atau ekspor laporan bulan aktif ({activeMonth.label}) ke CSV untuk Microsoft Excel.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              exportFullDatabaseBackupJson(db);
+              setBackupError('');
+              setBackupSuccess('File backup penuh (.json) berhasil diunduh.');
+            }}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#1E56A0] hover:bg-[#163F77] rounded-lg"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Unduh Backup Lengkap (.json)
+          </button>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,application/json"
+            onChange={handleSelectBackupFile}
+            className="hidden"
+          />
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            Pulihkan dari File Backup
+          </button>
+        </div>
+
+        {pendingRestore && (
+          <div className="bg-amber-50 border border-amber-300 rounded-lg p-4 text-xs text-amber-950 space-y-3">
+            <div>
+              <strong>Konfirmasi Restore Data:</strong> File backup berisi{' '}
+              <strong>{pendingRestore.monthCount} bulan</strong> dan{' '}
+              <strong>{pendingRestore.orderCount} baris penjualan</strong>
+              {pendingRestore.exportedAt ? ` (dibuat ${pendingRestore.exportedAt.slice(0, 10)})` : ''}.
+              Seluruh data lokal saat ini akan diganti dengan isi backup tersebut.
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleConfirmRestore}
+                className="px-3.5 py-1.5 font-semibold text-white bg-amber-700 hover:bg-amber-800 rounded-md"
+              >
+                Ya, Pulihkan Data
+              </button>
+              <button
+                type="button"
+                onClick={() => setPendingRestore(null)}
+                className="px-3.5 py-1.5 font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-md"
+              >
+                Batal
+              </button>
+            </div>
+          </div>
+        )}
+
+        {backupError && (
+          <div role="alert" className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+            {backupError}
+          </div>
+        )}
+        {backupSuccess && (
+          <div role="status" className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 flex items-center gap-1.5">
+            <Check className="w-3.5 h-3.5" />
+            {backupSuccess}
+          </div>
+        )}
+
+        <div className="pt-3 border-t border-slate-100 space-y-2.5">
+          <div className="text-xs font-bold text-slate-800">
+            Ekspor Cepat CSV (Bulan Aktif: {activeMonth.label})
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+            <button
+              type="button"
+              onClick={() => exportPenjualanCsv(activeMonth.penjualan, activeMonth.label)}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              Penjualan
+            </button>
+            <button
+              type="button"
+              onClick={() => exportKasHarianCsv(activeMonth.kasHarian, activeMonth.label)}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              Kas Harian
+            </button>
+            <button
+              type="button"
+              onClick={() => exportPembelianCsv('bahan', activeMonth.pembelianBahan, activeMonth.label)}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              Pembelian Bahan
+            </button>
+            <button
+              type="button"
+              onClick={() => exportPembelianCsv('atk', activeMonth.pembelianAtk, activeMonth.label)}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              Pembelian ATK
+            </button>
+            <button
+              type="button"
+              onClick={() => exportLabaRugiCsv(activeMonth, db.asetMesin)}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              Laba Rugi
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
   );
 };

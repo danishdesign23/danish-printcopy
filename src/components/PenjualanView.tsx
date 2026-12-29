@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   CheckCircle2,
+  FileSpreadsheet,
   Plus,
   Trash2,
   Printer,
@@ -16,6 +17,7 @@ import {
   PaymentMethod,
   PelangganItem,
   PenjualanItem,
+  ProductionStatus,
   StoreIdentity,
 } from '../types/bookkeeping';
 import {
@@ -24,6 +26,7 @@ import {
   formatRupiah,
   getOrderPaidAndPiutang,
 } from '../data/initialData';
+import { exportPenjualanCsv } from '../utils/exportCsv';
 
 interface PenjualanViewProps {
   items: PenjualanItem[];
@@ -31,6 +34,7 @@ interface PenjualanViewProps {
   pelanggan: PelangganItem[];
   store: StoreIdentity;
   monthKey: string;
+  monthLabel: string;
   onAddItems: (newItems: PenjualanItem[]) => void;
   onUpdateItem: (item: PenjualanItem) => void;
   onDeleteItem: (item: PenjualanItem) => void;
@@ -44,6 +48,7 @@ interface DraftOrderLine {
   bahan: string;
   panjang: number;
   lebar: number;
+  unitUkuran: 'm' | 'cm';
   jumlah: number;
   hargaSatuan: number;
   finishing: string;
@@ -54,6 +59,23 @@ interface DraftOrderLine {
 const PLATFORMS: OrderPlatform[] = ['Offline Toko', 'Whatsapp', 'Inaproc', 'Toko Ladang'];
 const PAYMENT_METHODS: PaymentMethod[] = ['Lunas Cash', 'Lunas Transfer', 'Belum Lunas', 'DP 75%'];
 const STATUSES: OrderStatus[] = ['Masih Ditoko', 'Sudah Diambil', 'Sudah Dikirim'];
+const PRODUCTION_STATUSES: ProductionStatus[] = [
+  'Antri',
+  'Desain',
+  'Cetak',
+  'Finishing',
+  'Siap Ambil',
+  'Selesai',
+];
+
+const PRODUCTION_COLOR: Record<ProductionStatus, string> = {
+  Antri: 'text-slate-600 bg-slate-50 border-slate-200',
+  Desain: 'text-indigo-700 bg-indigo-50 border-indigo-200',
+  Cetak: 'text-blue-700 bg-blue-50 border-blue-200',
+  Finishing: 'text-amber-700 bg-amber-50 border-amber-200',
+  'Siap Ambil': 'text-emerald-700 bg-emerald-50 border-emerald-200',
+  Selesai: 'text-slate-500 bg-slate-100 border-slate-200',
+};
 
 const createEmptyLine = (): DraftOrderLine => ({
   tempId: `line-${Math.random().toString(36).slice(2, 8)}`,
@@ -61,6 +83,7 @@ const createEmptyLine = (): DraftOrderLine => ({
   bahan: '',
   panjang: 0,
   lebar: 0,
+  unitUkuran: 'm',
   jumlah: 1,
   hargaSatuan: 0,
   finishing: '',
@@ -69,10 +92,13 @@ const createEmptyLine = (): DraftOrderLine => ({
 });
 
 const computeLineTotals = (line: DraftOrderLine) => {
-  const m2 = line.panjang > 0 && line.lebar > 0 ? line.panjang * line.lebar * line.jumlah : 0;
+  const factor = line.unitUkuran === 'cm' ? 0.01 : 1;
+  const pM = (Number(line.panjang) || 0) * factor;
+  const lM = (Number(line.lebar) || 0) * factor;
+  const m2 = pM > 0 && lM > 0 ? pM * lM * line.jumlah : 0;
   const total = Math.round((m2 > 0 ? m2 : line.jumlah) * line.hargaSatuan);
   const subTotal = total + (Number(line.biayaFinishing) || 0) + (Number(line.desain) || 0);
-  return { totalM2: m2, total, subTotal };
+  return { pM, lM, totalM2: m2, total, subTotal };
 };
 
 export const PenjualanView: React.FC<PenjualanViewProps> = ({
@@ -81,6 +107,7 @@ export const PenjualanView: React.FC<PenjualanViewProps> = ({
   pelanggan,
   store,
   monthKey,
+  monthLabel,
   onAddItems,
   onUpdateItem,
   onDeleteItem,
@@ -97,6 +124,7 @@ export const PenjualanView: React.FC<PenjualanViewProps> = ({
   const [search, setSearch] = useState('');
   const [filterPlatform, setFilterPlatform] = useState<string>('Semua');
   const [filterStatus, setFilterStatus] = useState<string>('Semua');
+  const [filterProduksi, setFilterProduksi] = useState<string>('Semua');
   const [filterBayar, setFilterBayar] = useState<string>('Semua');
   const [settlingNota, setSettlingNota] = useState<{
     noNota: string;
@@ -120,6 +148,7 @@ export const PenjualanView: React.FC<PenjualanViewProps> = ({
     metodeBayar: 'Lunas Cash' as PaymentMethod,
     dpChannel: 'Transfer' as 'Cash' | 'Transfer',
     status: 'Masih Ditoko' as OrderStatus,
+    statusProduksi: 'Antri' as ProductionStatus,
     catatan: '',
   });
 
@@ -137,6 +166,7 @@ export const PenjualanView: React.FC<PenjualanViewProps> = ({
       metodeBayar: 'Lunas Cash',
       dpChannel: 'Transfer',
       status: 'Masih Ditoko',
+      statusProduksi: 'Antri',
       catatan: '',
     });
     setLines([createEmptyLine()]);
@@ -155,6 +185,7 @@ export const PenjualanView: React.FC<PenjualanViewProps> = ({
       metodeBayar: item.metodeBayar,
       dpChannel: item.dpChannel || 'Transfer',
       status: item.status,
+      statusProduksi: item.statusProduksi || 'Antri',
       catatan: item.catatan,
     });
     setLines([
@@ -164,6 +195,7 @@ export const PenjualanView: React.FC<PenjualanViewProps> = ({
         bahan: item.bahan,
         panjang: item.panjang,
         lebar: item.lebar,
+        unitUkuran: 'm',
         jumlah: item.jumlah,
         hargaSatuan: item.hargaSatuan,
         finishing: item.finishing,
@@ -231,8 +263,8 @@ export const PenjualanView: React.FC<PenjualanViewProps> = ({
         platform: header.platform,
         namaProduk: l.namaProduk.trim(),
         bahan: l.bahan.trim(),
-        panjang: Number(l.panjang) || 0,
-        lebar: Number(l.lebar) || 0,
+        panjang: Number(calc.pM.toFixed(3)) || 0,
+        lebar: Number(calc.lM.toFixed(3)) || 0,
         jumlah: Number(l.jumlah) || 1,
         totalM2: calc.totalM2,
         hargaSatuan: Number(l.hargaSatuan) || 0,
@@ -244,6 +276,7 @@ export const PenjualanView: React.FC<PenjualanViewProps> = ({
         metodeBayar: header.metodeBayar,
         dpChannel: header.metodeBayar === 'DP 75%' ? header.dpChannel : undefined,
         status: header.status,
+        statusProduksi: header.statusProduksi,
         catatan: header.catatan.trim(),
       });
     } else {
@@ -260,8 +293,8 @@ export const PenjualanView: React.FC<PenjualanViewProps> = ({
           platform: header.platform,
           namaProduk: l.namaProduk.trim(),
           bahan: l.bahan.trim(),
-          panjang: Number(l.panjang) || 0,
-          lebar: Number(l.lebar) || 0,
+          panjang: Number(calc.pM.toFixed(3)) || 0,
+          lebar: Number(calc.lM.toFixed(3)) || 0,
           jumlah: Number(l.jumlah) || 1,
           totalM2: calc.totalM2,
           hargaSatuan: Number(l.hargaSatuan) || 0,
@@ -273,6 +306,7 @@ export const PenjualanView: React.FC<PenjualanViewProps> = ({
           metodeBayar: header.metodeBayar,
           dpChannel: header.metodeBayar === 'DP 75%' ? header.dpChannel : undefined,
           status: header.status,
+          statusProduksi: header.statusProduksi,
           catatan: header.catatan.trim(),
         };
       });
@@ -303,6 +337,7 @@ export const PenjualanView: React.FC<PenjualanViewProps> = ({
     return items.filter((it) => {
       if (filterPlatform !== 'Semua' && it.platform !== filterPlatform) return false;
       if (filterStatus !== 'Semua' && it.status !== filterStatus) return false;
+      if (filterProduksi !== 'Semua' && (it.statusProduksi || 'Antri') !== filterProduksi) return false;
       if (filterBayar === 'Lunas' && !it.metodeBayar.startsWith('Lunas')) return false;
       if (filterBayar === 'Piutang' && it.metodeBayar.startsWith('Lunas')) return false;
       if (filterBayar === 'DP 75%' && it.metodeBayar !== 'DP 75%') return false;
@@ -315,7 +350,7 @@ export const PenjualanView: React.FC<PenjualanViewProps> = ({
         it.bahan.toLowerCase().includes(q)
       );
     });
-  }, [items, search, filterPlatform, filterStatus, filterBayar]);
+  }, [items, search, filterPlatform, filterStatus, filterProduksi, filterBayar]);
 
   const totalM2Sum = filteredItems.reduce((s, it) => s + it.totalM2, 0);
   const totalNominalSum = filteredItems.reduce((s, it) => s + it.subTotal, 0);
@@ -422,6 +457,16 @@ export const PenjualanView: React.FC<PenjualanViewProps> = ({
             ))}
           </select>
           <select
+            value={filterProduksi}
+            onChange={(e) => setFilterProduksi(e.target.value)}
+            className="px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg"
+          >
+            <option value="Semua">Semua Produksi</option>
+            {PRODUCTION_STATUSES.map((s) => (
+              <option key={s} value={s}>{s}</option>
+            ))}
+          </select>
+          <select
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
             className="px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg"
@@ -433,14 +478,25 @@ export const PenjualanView: React.FC<PenjualanViewProps> = ({
           </select>
         </div>
 
-        <button
-          type="button"
-          onClick={openNewForm}
-          className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#1E56A0] hover:bg-[#163F77] rounded-lg transition-colors whitespace-nowrap shrink-0"
-        >
-          <Plus className="w-4 h-4" />
-          Tambah Transaksi
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            disabled={filteredItems.length === 0}
+            onClick={() => exportPenjualanCsv(filteredItems, monthLabel)}
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap"
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            Ekspor CSV
+          </button>
+          <button
+            type="button"
+            onClick={openNewForm}
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#1E56A0] hover:bg-[#163F77] rounded-lg transition-colors whitespace-nowrap"
+          >
+            <Plus className="w-4 h-4" />
+            Tambah Transaksi
+          </button>
+        </div>
       </div>
 
       {/* Collapsible Form (New Multi-Item or Edit) */}
@@ -546,13 +602,25 @@ export const PenjualanView: React.FC<PenjualanViewProps> = ({
               </div>
             )}
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Status Order</label>
+              <label className="block font-semibold text-slate-700 mb-1">Status Ambil</label>
               <select
                 value={header.status}
                 onChange={(e) => setHeader({ ...header, status: e.target.value as OrderStatus })}
                 className="w-full px-3 py-2 border border-slate-300 rounded-md bg-white"
               >
                 {STATUSES.map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Status Produksi</label>
+              <select
+                value={header.statusProduksi}
+                onChange={(e) => setHeader({ ...header, statusProduksi: e.target.value as ProductionStatus })}
+                className="w-full px-3 py-2 border border-slate-300 rounded-md bg-white"
+              >
+                {PRODUCTION_STATUSES.map((s) => (
                   <option key={s} value={s}>{s}</option>
                 ))}
               </select>
@@ -596,8 +664,42 @@ export const PenjualanView: React.FC<PenjualanViewProps> = ({
                 const calc = computeLineTotals(line);
                 return (
                   <div key={line.tempId} className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 space-y-3 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold text-slate-700">Item {index + 1}</span>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-slate-700">Item {index + 1}</span>
+                        {katalog.length > 0 && (
+                          <select
+                            value=""
+                            onChange={(e) => {
+                              if (e.target.value) handleSelectProductPreset(line.tempId, e.target.value);
+                            }}
+                            className="px-2 py-1 text-[11px] bg-white border border-slate-300 rounded-md text-slate-700"
+                          >
+                            <option value="">Tarik dari Katalog...</option>
+                            {katalog.map((k) => (
+                              <option key={k.id} value={k.namaProduk}>
+                                {k.namaProduk} ({formatRupiah(k.hargaSatuan)}/{k.satuanHitung})
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        <div className="inline-flex items-center border border-slate-300 rounded-md overflow-hidden bg-white text-[11px]">
+                          <button
+                            type="button"
+                            onClick={() => updateLine(line.tempId, { unitUkuran: 'm' })}
+                            className={`px-2 py-0.5 font-medium ${line.unitUkuran === 'm' ? 'bg-[#1E56A0] text-white' : 'text-slate-600'}`}
+                          >
+                            Meter
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => updateLine(line.tempId, { unitUkuran: 'cm' })}
+                            className={`px-2 py-0.5 font-medium ${line.unitUkuran === 'cm' ? 'bg-[#1E56A0] text-white' : 'text-slate-600'}`}
+                          >
+                            cm
+                          </button>
+                        </div>
+                      </div>
                       {lines.length > 1 && (
                         <button
                           type="button"
@@ -631,10 +733,10 @@ export const PenjualanView: React.FC<PenjualanViewProps> = ({
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] text-slate-600 mb-1">P (m)</label>
+                        <label className="block text-[11px] text-slate-600 mb-1">P ({line.unitUkuran})</label>
                         <input
                           type="number"
-                          step="0.01"
+                          step={line.unitUkuran === 'cm' ? '1' : '0.01'}
                           min="0"
                           value={line.panjang}
                           onChange={(e) => updateLine(line.tempId, { panjang: Number(e.target.value) })}
@@ -642,10 +744,10 @@ export const PenjualanView: React.FC<PenjualanViewProps> = ({
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] text-slate-600 mb-1">L (m)</label>
+                        <label className="block text-[11px] text-slate-600 mb-1">L ({line.unitUkuran})</label>
                         <input
                           type="number"
-                          step="0.01"
+                          step={line.unitUkuran === 'cm' ? '1' : '0.01'}
                           min="0"
                           value={line.lebar}
                           onChange={(e) => updateLine(line.tempId, { lebar: Number(e.target.value) })}
@@ -836,6 +938,25 @@ export const PenjualanView: React.FC<PenjualanViewProps> = ({
                         ) : (
                           <div className="text-[11px] text-slate-500">{it.status}</div>
                         )}
+                        <div className="mt-1">
+                          <select
+                            aria-label={`Status produksi ${it.noNota}`}
+                            value={it.statusProduksi || 'Antri'}
+                            onChange={(e) =>
+                              onUpdateItem({
+                                ...it,
+                                statusProduksi: e.target.value as ProductionStatus,
+                              })
+                            }
+                            className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border cursor-pointer ${
+                              PRODUCTION_COLOR[it.statusProduksi || 'Antri']
+                            }`}
+                          >
+                            {PRODUCTION_STATUSES.map((st) => (
+                              <option key={st} value={st}>{st}</option>
+                            ))}
+                          </select>
+                        </div>
                       </td>
                       <td className="px-3.5 py-3 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1">

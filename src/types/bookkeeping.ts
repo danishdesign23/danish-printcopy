@@ -15,6 +15,13 @@ export type ModuleKey =
 export type OrderPlatform = 'Offline Toko' | 'Whatsapp' | 'Inaproc' | 'Toko Ladang';
 export type PaymentMethod = 'Lunas Cash' | 'Lunas Transfer' | 'Belum Lunas' | 'DP 75%';
 export type OrderStatus = 'Masih Ditoko' | 'Sudah Diambil' | 'Sudah Dikirim';
+export type ProductionStatus =
+  | 'Antri'
+  | 'Desain'
+  | 'Cetak'
+  | 'Finishing'
+  | 'Siap Ambil'
+  | 'Selesai';
 
 export interface StoreIdentity {
   nama: string;
@@ -53,6 +60,7 @@ export interface PenjualanItem {
   metodeBayar: PaymentMethod;
   dpChannel?: 'Cash' | 'Transfer';
   status: OrderStatus;
+  statusProduksi?: ProductionStatus;
   catatan: string;
 }
 
